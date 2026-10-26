@@ -30,6 +30,7 @@ import { saveToSavor } from "../lib/savor";
 import ShareCard from "../components/ShareCard";
 import PotluckButton from "../components/PotluckButton";
 import PotluckHeader from "../components/PotluckHeader";
+import FilingFlight from "../components/FilingFlight";
 
 const RECIPE_URL_BASE = "https://getsavor.recipes/r/";
 
@@ -95,6 +96,10 @@ export default function DoneScreen({ navigation, route }) {
   const [shareLabel] = useState(() => pick(SHARE_LABELS));
   const [cardCaption] = useState(() => pick(CARD_CAPTIONS));
 
+  const filingTargetRef = useRef(null);
+  const filingSourceRef = useRef(null);
+  const filingContainerRef = useRef(null);
+  const [filingArrived, setFilingArrived] = useState(false);
   const [filed, setFiled] = useState(false); // commit landed → point at the menu
   const [imgLoaded, setImgLoaded] = useState(() => !recipe?.image); // no photo → nothing to wait for
   const [imgFailed, setImgFailed] = useState(false);
@@ -221,7 +226,7 @@ export default function DoneScreen({ navigation, route }) {
   const handleSave = () => saveToSavor(recipe?.id);
 
   return (
-    <View style={styles.root}>
+    <View ref={filingContainerRef} collapsable={false} style={styles.root}>
       <StatusBar
         barStyle="dark-content"
         translucent
@@ -233,7 +238,8 @@ export default function DoneScreen({ navigation, route }) {
           in the house colours, because nothing has gone wrong here. */}
       <PotluckHeader
         onBack={() => navigation.goBack()}
-        attention={filed}
+        attention={filed && filingArrived}
+        filingTargetRef={filingTargetRef}
         menuTab="week"
       />
 
@@ -248,6 +254,7 @@ export default function DoneScreen({ navigation, route }) {
         {/* The dish */}
         {recipe?.image ? (
           <Image
+            ref={filingSourceRef}
             source={{ uri: recipe.image }}
             style={styles.dish}
             resizeMode="cover"
@@ -343,6 +350,8 @@ export default function DoneScreen({ navigation, route }) {
           <Text style={styles.spinAgainLabel}>↩ Back to the wheel</Text>
         </TouchableOpacity>
       </ScrollView>
+
+      <FilingFlight ready={filed} image={recipe?.image} sourceRef={filingSourceRef} targetRef={filingTargetRef} containerRef={filingContainerRef} onArrive={() => setFilingArrived(true)} />
 
       {/* Off-screen poster, snapshotted for image sharing. Laid out but pushed
           off-screen so its photo loads and it's capturable, without being seen. */}

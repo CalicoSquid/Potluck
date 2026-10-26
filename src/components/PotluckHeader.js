@@ -224,6 +224,7 @@ const PotluckHeader = ({
   onVoidSeen,
   attention = false,
   menuTab = "about",
+  filingTargetRef,
 }) => {
   const [aboutVisible, setAboutVisible] = useState(false);
   // Which tab this open should land on. Set at press time because onVoidSeen()
@@ -249,6 +250,7 @@ const PotluckHeader = ({
             )}
           </View>
 
+          <View ref={filingTargetRef} collapsable={false}>
            <Signature
             spinning={spinning}
             hasReading={hasReading}
@@ -267,6 +269,7 @@ const PotluckHeader = ({
               onVoidSeen?.();   // seen is seen — the flag dies on open, not on close
             }}
           />
+          </View>
         </View>
       </SafeAreaView>
 

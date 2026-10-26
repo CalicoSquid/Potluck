@@ -1,0 +1,32 @@
+const fs = require('fs');
+const vm = require('vm');
+const assert = require('assert/strict');
+const root = require('path').resolve(__dirname, '..');
+const parser = require(root + '/node_modules/@babel/parser');
+function read(file, globals = {}) {
+  const source = fs.readFileSync(root + '/src/lib/' + file + '.js', 'utf8').replace(/^import .*;\s*$/gm, '').replace(/export default /g, '').replace(/export /g, '');
+  const context = { ...globals }; vm.createContext(context);
+  return { context, run: expression => JSON.parse(vm.runInContext(`JSON.stringify(${expression})`, context)), source };
+}
+const i = read('ingredients');
+vm.runInContext(i.source, i.context);
+for (const [input, name, qty] of [
+ ['6 garlic cloves 4 sliced, 2 crushed', 'garlic cloves', '6'],
+ ['50g butter at room temperature', 'butter', '50g'],
+ ['400g ground beef', 'ground beef', '400g'],
+ ['2 tbsp smoked paprika', 'smoked paprika', '2 tbsp'],
+ ['1 can chopped tomatoes', 'tomatoes', '1 can'],
+]) assert.deepEqual(i.run(`parseIngredient(${JSON.stringify(input)})`), { name, qty });
+assert.deepEqual(i.run('expandIngredient("3 tbsp extra virgin olive oil")'), []);
+assert.deepEqual(i.run('expandIngredient("3 tbsp extra virgin olive oil", {includePantry:true})'), [{ name: 'extra virgin olive oil', qty: '3 tbsp' }]);
+assert.deepEqual(i.run('expandIngredient("1 tsp salt", {includePantry:true})'), [{name:'salt',qty:'1 tsp'}]);
+assert.equal(i.run('expandIngredient("For the sauce:").length'), 0);
+assert.equal(i.run('expandIngredient("1 tsp each cumin and garlic").length'), 2);
+const t=read('time');vm.runInContext(t.source,t.context);
+for(const [input,expected] of [['Serves 6-8','Serves 6-8'],['6-8','Serves 6-8'],['Makes 12 bars','Makes 12 bars'],['4 servings','4 servings'],['',null]]) assert.equal(t.run(`formatYield(${JSON.stringify(input)})`),expected);
+const v=read('spinCopy',{totalMins:()=>0,daypartNow:()=> 'dinner'});vm.runInContext(v.source,v.context);
+for(const [name,pool] of [['Chicken stock','SAUCE_LINES'],['Beef gravy','SAUCE_LINES'],['Strawberry smoothie','DRINK_LINES']]) assert.equal(vm.runInContext(`mischiefPoolFor({name:${JSON.stringify(name)}}) === ${pool}`,v.context),true);
+for(const name of ['Roast lamb with anchovy cream','Pasta in tomato sauce','Chicken in gravy','Hot sauce wings','Prawn cocktail']) assert.equal(v.run(`mischiefPoolFor({name:${JSON.stringify(name)}})`),null);
+function walk(dir){ for(const f of fs.readdirSync(dir,{withFileTypes:true})){const p=dir+'/'+f.name;if(f.isDirectory())walk(p);else if(/\.js$/.test(p)) parser.parse(fs.readFileSync(p,'utf8'),{sourceType:'module',plugins:['jsx']});}}
+walk(root+'/src');parser.parse(fs.readFileSync(root+'/App.js','utf8'),{sourceType:'module',plugins:['jsx']});
+console.log('Ingredient, pantry, yield and voice regressions passed; all app JavaScript/JSX parses.');

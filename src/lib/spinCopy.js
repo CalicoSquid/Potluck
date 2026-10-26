@@ -239,7 +239,7 @@ const BRINNER_LINES = [
   "Time is a construct. Make pancakes.",
   "Breakfast has filed for evening access.",
   "Tonight's dinner wears pyjamas.",
-  "Cereal is for cowards. Cook.",
+  "Breakfast has ignored the dress code.",
   "Brinner approved by cosmic loophole.",
   "Morning food. Night rules.",
   "The universe rejects meal-time orthodoxy.",
@@ -251,14 +251,14 @@ const QUICK_LINES = [
   "On the table before you change your mind.",
   "Fast. The universe respects your time.",
   "Fast enough to outrun second thoughts.",
-  "Twenty minutes. Try not to complicate it.",
+  "A quick one. Try not to complicate it.",
   "The universe has spared your evening.",
   "Minimal time. Maximum smugness.",
   "Quick. Before motivation expires.",
   "This is practically instant by mortal standards.",
   "Even your excuses take longer.",
   "Low commitment. High dinner.",
-  "You can survive twenty minutes.",
+  "You can survive this much cooking.",
   "The cosmos has other appointments.",
 ];
 
@@ -407,6 +407,43 @@ const VEGGIE_LINES = [
   "A garden-forward prophecy.",
 ];
 
+// Component recipes are deliberate cosmic mischief, not a promise of a full meal.
+export const COMPONENT_LINES = [
+  "You asked for dinner. I supplied a supporting role.",
+  "A bold amount of faith in whatever else is in your fridge.",
+  "Dinner sold separately. You're welcome.",
+  "The universe has delegated the rest to you.",
+];
+export const DRINK_LINES = [
+  "You asked what's for dinner. I didn't promise cutlery.",
+  "Solid food was apparently an optional extra.",
+  "Dinner is looking unusually pourable.",
+  "The universe would like you to hydrate. Dramatically.",
+];
+export const SAUCE_LINES = [
+  "You'll need to improvise the supporting cast.",
+  "The sauce has arrived. The plot is up to you.",
+  "Dinner, in a strictly supporting capacity.",
+  "I brought the gravy. You bring literally everything else.",
+];
+const MORNING_MAIN_LINES = [
+  "Dinner for breakfast. Time is your problem.",
+  "The morning has taken a surprisingly savoury turn.",
+  "Your toast has been overruled.",
+];
+
+// Match the dish itself, not a sauce/drink mentioned as an accompaniment.
+export const mischiefPoolFor = recipe => {
+  const name = lc(recipe?.name).trim();
+  const category = lc(recipe?.category);
+  if (/\b(drinks?|beverages?|cocktails?|smoothies?)\b/.test(category) ||
+      /\b(smoothie|lemonade|milkshake|iced tea)s?$/.test(name)) return DRINK_LINES;
+  const componentName = !/\b(with|in|served|over|and)\b/.test(name);
+  if (componentName && /\b(sauce|gravy|marinade|dressing|stock|frosting|icing)s?$/.test(name)) return SAUCE_LINES;
+  if (/^(side dish|condiment|seasoning|component)s?$/.test(category)) return COMPONENT_LINES;
+  return null;
+};
+
 // ── Matching helpers ──────────────────────────────────────────────────────────
 
 const lc = (value) =>
@@ -424,7 +461,9 @@ const SAVOURY_PIE_WORDS = [
   "meat pie",
   "steak pie",
   "fish pie",
-  "mince pie", // Remove this one if your mince pies are always sweet.
+  "minced beef pie",
+  "minced lamb pie",
+  "christmas dinner pie",
 ];
 
 // ── Verdict selection ─────────────────────────────────────────────────────────
@@ -438,10 +477,13 @@ export const verdictFor = (recipe) => {
     lc(recipe?.name),
   ].join(" ");
 
+  const mischief = mischiefPoolFor(recipe);
+  if (mischief) return pick(mischief);
+
   const mins = totalMins(recipe);
   const pools = [];
 
-  const isSavouryPie = hasAny(hay, SAVOURY_PIE_WORDS);
+  const isSavouryPie = hasAny(hay, SAVOURY_PIE_WORDS) || /\b(chicken|beef|steak|fish|pork|lamb|turkey|vegetable|cheese|dinner)\b.*\bpie\b/.test(lc(recipe?.name));
 
   const isDessert =
     hasAny(hay, [
@@ -467,7 +509,7 @@ export const verdictFor = (recipe) => {
       "gelato",
       "ice cream",
     ]) ||
-    (hay.includes("pie") && !isSavouryPie);
+    (/\bpie\b/.test(hay) && !isSavouryPie);
 
   const isBaking = hasAny(hay, [
     "bread",
@@ -678,6 +720,8 @@ export const verdictFor = (recipe) => {
   ) {
     pools.push(VEGGIE_LINES);
   }
+
+  if (daypartNow() === "breakfast" && /\b(roast|curry|lasagn[ae]|stew|burger)\b/.test(lc(recipe?.name))) pools.push(MORNING_MAIN_LINES);
 
   if (mins && mins <= 20) {
     pools.push(QUICK_LINES);

@@ -77,7 +77,7 @@ const stripParens = (s) =>
 
 const stripEdgeWords = (words) => {
   let w = [...words];
-  while (w.length > 1 && STRIP_WORDS.has(w[0].toLowerCase())) w.shift();
+  while (w.length > 1 && STRIP_WORDS.has(w[0].toLowerCase()) && !(w[0].toLowerCase() === "extra" && w[1].toLowerCase() === "virgin")) w.shift();
   while (w.length > 1 && STRIP_WORDS.has(w[w.length - 1].toLowerCase().replace(/[.,]$/, ""))) w.pop();
   return w;
 };
@@ -114,6 +114,9 @@ const dropPrepSegments = (s) => {
 
 const parseSingle = (str) => {
   let s = stripParens(String(str || ""));
+  // Split prep instructions after a food name are not more shopping items.
+  s = s.replace(/\s+\d+\s+(?:sliced|crushed|minced|chopped|halved)\b.*$/i, "");
+  s = s.replace(/\s+at room temperature\b.*$/i, "");
   // Drop trailing serving/instruction clauses ("to taste", "for garnish", "optional").
   s = s.replace(/[,;]?\s*\b(to taste|as needed|as required|to serve|for serving|for garnish|for dusting|for greasing|for drizzling|if needed|optional|plus extra.*|divided)\b.*$/i, "").trim();
   s = dropPrepSegments(s);                                        // drop prep-only comma segments
@@ -169,7 +172,7 @@ const cleanListName = (part) => {
 
 // Expand a raw line into one OR MORE shop items. Handles the "N unit each X and Y"
 // form, where a single amount distributes across a comma/and-separated list.
-export const expandIngredient = (raw) => {
+export const expandIngredient = (raw, { includePantry = false } = {}) => {
   if (isNoiseLine(raw)) return [];
   const base = stripParens(String(raw || ""));
 
@@ -181,13 +184,13 @@ export const expandIngredient = (raw) => {
     if (qty) {
       const listed = m[2].split(/\s*(?:,|&|\band\b)\s*/i).map(cleanListName).filter(Boolean);
       if (listed.length >= 2) {
-        return listed.filter((n) => !skipName(n)).map((name) => ({ name, qty }));
+        return listed.filter((n) => (includePantry || !skipName(n))).map((name) => ({ name, qty }));
       }
     }
   }
 
   const { name, qty } = parseSingle(raw);
-  if (skipName(name)) return [];
+  if (!name || (!includePantry && skipName(name))) return [];
   return [{ name, qty }];
 };
 

@@ -1,17 +1,18 @@
-import React, { useState } from "react";
+import React from "react";
 import { View, Text, StyleSheet, TouchableOpacity, Share } from "react-native";
 import { Icon } from "react-native-paper";
 
 import PotluckCard from "./PotluckCard";
 import { colors } from "../constants/colors";
 import { expandIngredient } from "../lib/ingredients";
+import useShoppingState from "../lib/useShoppingState";
+import { formatYield } from "../lib/time";
 
 const label = (item, showAmounts) =>
   showAmounts && item.qty ? `${item.qty} ${item.name}` : item.name;
 
 const ShopTab = ({ ingredients, recipeName, recipeId, recipeYield }) => {
-  const [showAmounts, setShowAmounts] = useState(false);
-  const [checked, setChecked]         = useState({});
+  const { checked, showAmounts, includePantry, ready, toggle, toggleAmounts, togglePantry } = useShoppingState(recipeId, ingredients);
 
   // Parse once; keep a stable `key` (original index) so checkbox state survives
   // the amounts toggle even when the displayed list changes length.
@@ -19,9 +20,9 @@ const ShopTab = ({ ingredients, recipeName, recipeId, recipeYield }) => {
   const allItems = React.useMemo(
     () =>
       (ingredients || []).flatMap((raw, idx) =>
-        expandIngredient(raw).map((it, j) => ({ key: `${idx}:${j}`, ...it })),
+        expandIngredient(raw, { includePantry }).map((it, j) => ({ key: `${idx}:${j}`, checkKey: it.name.toLowerCase(), ...it })),
       ),
-    [ingredients],
+    [ingredients, includePantry],
   );
 
   // Displayed list: de-dupe by name when showing bare names; keep every line
@@ -37,17 +38,16 @@ const ShopTab = ({ ingredients, recipeName, recipeId, recipeYield }) => {
     });
   }, [allItems, showAmounts]);
 
-  const toggle = (key) => setChecked((prev) => ({ ...prev, [key]: !prev[key] }));
 
   const handleShare = () => {
     const lines  = items.map((it) => `• ${label(it, showAmounts)}`).join("\n");
     const header = recipeYield
-      ? `Shopping list for ${recipeName} (serves ${recipeYield}):`
+      ? `Shopping list for ${recipeName} (${formatYield(recipeYield)}):`
       : `Shopping list for ${recipeName}:`;
     Share.share({ message: `${header}\n\n${lines}` });
   };
 
-  const checkedCount = items.filter((it) => checked[it.key]).length;
+  const checkedCount = items.filter((it) => checked[it.checkKey]).length;
   const total        = items.length;
 
   return (
@@ -56,14 +56,15 @@ const ShopTab = ({ ingredients, recipeName, recipeId, recipeYield }) => {
         <View>
           <Text style={styles.sectionLabel}>Shopping list</Text>
           {recipeYield ? (
-            <Text style={styles.yieldText}>Serves {recipeYield}</Text>
+            <Text style={styles.yieldText}>{formatYield(recipeYield)}</Text>
           ) : null}
         </View>
 
         <View style={styles.actions}>
           <TouchableOpacity
             style={[styles.pill, showAmounts && styles.pillOn]}
-            onPress={() => setShowAmounts((v) => !v)}
+            disabled={!ready}
+            onPress={toggleAmounts}
             activeOpacity={0.7}
           >
             <Icon
@@ -88,6 +89,10 @@ const ShopTab = ({ ingredients, recipeName, recipeId, recipeYield }) => {
           first box was ticked — a fade would only have made the jump prettier,
           not absent. Holding the row and swapping its opacity keeps the list
           exactly where the user's thumb left it. */}
+      <TouchableOpacity onPress={togglePantry} disabled={!ready} style={styles.pantryToggle}>
+        <Text style={styles.pantryLabel}>{includePantry ? "Hide pantry basics" : "Show pantry basics"}</Text>
+        <Text style={styles.pantryHint}>{includePantry ? "The full list, including salt, oil and water." : "Salt, oil, water and other basics are tucked away."}</Text>
+      </TouchableOpacity>
       <Text
         style={[styles.progress, checkedCount === 0 && styles.progressHidden]}
       >
@@ -99,13 +104,14 @@ const ShopTab = ({ ingredients, recipeName, recipeId, recipeYield }) => {
           <TouchableOpacity
             key={it.key}
             style={[styles.row, i < items.length - 1 && styles.rowBorder]}
-            onPress={() => toggle(it.key)}
+            disabled={!ready}
+            onPress={() => toggle(it.checkKey)}
             activeOpacity={0.7}
           >
-            <View style={[styles.checkbox, checked[it.key] && styles.checkboxDone]}>
-              {checked[it.key] && <Icon source="check" size={14} color="#fff" />}
+            <View style={[styles.checkbox, checked[it.checkKey] && styles.checkboxDone]}>
+              {checked[it.checkKey] && <Icon source="check" size={14} color="#fff" />}
             </View>
-            <Text style={[styles.itemText, checked[it.key] && styles.itemDone]}>
+            <Text style={[styles.itemText, checked[it.checkKey] && styles.itemDone]}>
               {label(it, showAmounts)}
             </Text>
           </TouchableOpacity>
@@ -128,6 +134,9 @@ const ShopTab = ({ ingredients, recipeName, recipeId, recipeYield }) => {
 
 const styles = StyleSheet.create({
   container: { gap: 12 },
+  pantryToggle: { paddingVertical: 8 },
+  pantryLabel: { fontFamily: "RalewayBold", fontSize: 13, color: colors.teal },
+  pantryHint: { fontFamily: "Raleway", fontSize: 12, color: colors.teal, opacity: .65, marginTop: 4 },
   headerRow: {
     flexDirection:  "row",
     justifyContent: "space-between",

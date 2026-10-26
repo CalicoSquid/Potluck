@@ -46,3 +46,11 @@ export const daypartNow = () => {
   const h = new Date().getHours();
   return h >= 5 && h < 11 ? "breakfast" : "dinner";
 };
+// Scraped yields may already contain their own label.
+export const formatYield = value => {
+  const text = String(value || "").trim();
+  if (!text) return null;
+  if (/^serves?\b/i.test(text)) return text.replace(/^serves?\s*/i, "Serves ");
+  if (/^(makes|yields?)\b/i.test(text)) return text;
+  return /\b(servings?|people|persons?)\b/i.test(text) ? text : `Serves ${text}`;
+};

@@ -4,10 +4,12 @@ import { View, Text, StyleSheet } from "react-native";
 import PotluckCard from "./PotluckCard";
 import { colors } from "../constants/colors";
 
+import { formatYield } from "../lib/time";
+
 const IngredientList = ({ ingredients, recipeYield }) => (
   <View>
     {recipeYield ? (
-      <Text style={styles.yieldText}>Serves {recipeYield}</Text>
+      <Text style={styles.yieldText}>{formatYield(recipeYield)}</Text>
     ) : null}
     <PotluckCard>
       {(ingredients || []).map((item, i) => (
