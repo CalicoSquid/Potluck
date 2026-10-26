@@ -30,7 +30,7 @@ export default function FilingFlight({ ready, image, sourceRef, targetRef, conta
   if (!points) return null;
   return <Animated.Image pointerEvents="none" accessible={false} source={{ uri: image }}
     style={{ position: 'absolute', zIndex: 20, left: points.x, top: points.y,
-      width: 56, height: 56, borderRadius: 14, borderWidth: 2, borderColor: '#ff9800',
+      width: 56, height: 56, borderRadius: 28, borderWidth: 2, borderColor: '#ff9800',
       opacity: progress.interpolate({ inputRange: [0, .15, .85, 1], outputRange: [0, 1, 1, 0] }),
       transform: [
         { translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [0, points.dx] }) },
