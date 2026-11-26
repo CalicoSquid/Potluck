@@ -139,6 +139,11 @@ export default function OnboardingSheet({ visible, onClose, rules = [], onRulesC
                 feeling it? Spin again. The universe is patient. Mostly.
               </Beat>
 
+              <Beat icon="tune-variant" title="Set the terms">
+                How long you&apos;ve got, plus any house rules. The universe
+                works within them. Mostly.
+              </Beat>
+
               <Beat icon="lock-outline" title="Lock in what you'll cook">
                 Spin as much as you like. Nothing counts until you lock one in —
                 that&apos;s dinner settled, and the universe off your back.
@@ -195,7 +200,7 @@ export default function OnboardingSheet({ visible, onClose, rules = [], onRulesC
           <View style={styles.paneFoot}>
             <PotluckButton
               icon="arrow-right"
-              title={rules.length ? "Those are my terms" : "No rules, surprise me"}
+              title={rules.length ? "Those are my terms" : "No rules, thanks"}
               subtitle="Where dinner comes from"
               onPress={() => setStep(2)}
             />
@@ -230,14 +235,13 @@ export default function OnboardingSheet({ visible, onClose, rules = [], onRulesC
                 />
               </View>
 
-              <Text style={styles.eyebrowCenter}>POWERED BY SAVOR</Text>
-              <Text style={styles.savorTitle}>Every dish is from Savor.</Text>
+              <Text style={styles.eyebrowCenter}>FROM THE SAVOR COMMUNITY</Text>
+              <Text style={styles.savorTitle}>Real recipes from real cooks.</Text>
               <Text style={styles.savorBody}>
-                Potluck is a small thing made by the people behind{" "}
-                <Text style={styles.savorStrong}>Savor</Text> — a proper
-                recipe app for people who&apos;d rather cook than scroll. Find
-                a keeper tonight? Send it to Savor and it&apos;s yours for
-                good.
+                Every dish on the wheel was shared by someone in the{" "}
+                <Text style={styles.savorStrong}>Savor</Text> community —
+                real people saving the dinners they actually cook. Find a keeper
+                tonight? Send it to Savor and it&apos;s yours for good.
               </Text>
             </View>
           </View>

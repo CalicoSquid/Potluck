@@ -7,6 +7,15 @@ export const tidyLine = (s) => {
   let out = s;
   // Collapse nested/doubled brackets: "((minced))" → "(minced)".
   for (let i = 0; i < 3; i++) out = out.replace(/\(\s*\(([^()]*)\)\s*\)/g, "($1)");
+  // Flatten a bracket inside a bracket: "(minced (about 1/2 tsp))" →
+  // "(minced, about 1/2 tsp)".
+  for (let i = 0; i < 3; i++) {
+    out = out.replace(/\(([^()]*)\(([^()]*)\)([^()]*)\)/g, (_, a, b, c) => {
+      const head = a.trim().replace(/[,;]$/, "");
+      const tail = c.trim();
+      return `(${head}${head ? ", " : ""}${b.trim()}${tail ? ` ${tail}` : ""})`;
+    });
+  }
   return out
     .replace(/\(\s*[,;]\s*/g, "(")       // "(, drained" → "(drained"
     .replace(/\s*[,;]\s*\)/g, ")")       // "drained ,)" → "drained)"

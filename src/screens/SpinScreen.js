@@ -54,7 +54,7 @@ import {
   REROLL_LABELS,
 } from "../lib/spinCopy";
 import { RANDOM_RECIPE } from "../apollo/queries";
-import { termVariables, NO_MATCH_LINES, STALE_KICKER, timeTermFor, sameTerms } from "../lib/terms";
+import { termVariables, NO_MATCH_LINES, STALE_KICKER, timeTermFor, sameTerms, recipeFitsTerms } from "../lib/terms";
 import { loadTerms, saveTerms } from "../lib/termsStore";
 import TermsBar from "../components/TermsBar";
 import HouseRulesSheet from "../components/HouseRulesSheet";
@@ -485,7 +485,7 @@ export default function SpinScreen({ navigation }) {
 
   const updateTerms = (next) => {
     if (sameTerms(next, terms)) return;
-    if (isRevealed) setStaleVerdict(true);
+    if (isRevealed) setStaleVerdict(!recipeFitsTerms(recipe, next, totalMins(recipe)));
     setTerms(next);
     setTermTouched(true);
     setErrorMsg(null);

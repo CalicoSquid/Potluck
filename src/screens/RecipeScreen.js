@@ -207,6 +207,14 @@ export default function RecipeScreen({ navigation, route }) {
             </Text>
           ) : null}
           <InlineTimes times={recipe.times} />
+          {/* Every recipe on the wheel came from a real person in the Savor
+              community — say so, it's the reason the recipes are any good. */}
+          <Text style={styles.communityLine}>
+            🧡 Shared by a Savor cook
+            {recipe.saveCount > 0
+              ? ` · saved ${recipe.saveCount} ${recipe.saveCount === 1 ? "time" : "times"}`
+              : ""}
+          </Text>
           {recipe.sourceUrl ? (
             <TouchableOpacity
               onPress={() => Linking.openURL(recipe.sourceUrl).catch(() => {})}
@@ -451,6 +459,12 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: "#fff",
     letterSpacing: 0.5,
+  },
+  communityLine: {
+    fontFamily: "Raleway",
+    fontSize: 13,
+    color: colors.teal,
+    opacity: 0.7,
   },
   dietTag: {
     borderRadius: 20,

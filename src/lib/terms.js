@@ -94,6 +94,16 @@ export const rulesPillLabel = (rules) => {
 export const rulesSpokenLabel = (rules) =>
   normalizeRules(rules).map((id) => HOUSE_RULES.find((h) => h.id === id).label).join(", ");
 
+// Does a revealed dish still satisfy new terms? Loosening a term (20 → 30
+// min) shouldn't throw away a dish that still qualifies; only a term it now
+// fails makes the verdict stale. `minutes` is the dish's total time (0 =
+// unknown, which never satisfies a time limit — the server's rule too).
+export const recipeFitsTerms = (recipe, terms, minutes) => {
+  const t = timeTermFor(terms?.timeId);
+  if (t.maxMinutes && !(minutes > 0 && minutes <= t.maxMinutes)) return false;
+  return normalizeRules(terms?.rules).every((r) => recipe?.diet?.[r] === true);
+};
+
 export const sameTerms = (a, b) =>
   timeTermFor(a?.timeId).id === timeTermFor(b?.timeId).id &&
   normalizeRules(a?.rules).join() === normalizeRules(b?.rules).join();
