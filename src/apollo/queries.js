@@ -28,6 +28,7 @@ export const RANDOM_RECIPE = gql`
       cuisine
       sourceUrl
       saveCount
+      sharerFirstName
       ingredientGroups {
         label
         startIndex

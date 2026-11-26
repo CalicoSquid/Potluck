@@ -210,7 +210,7 @@ export default function RecipeScreen({ navigation, route }) {
           {/* Every recipe on the wheel came from a real person in the Savor
               community — say so, it's the reason the recipes are any good. */}
           <Text style={styles.communityLine}>
-            🧡 Shared by a Savor cook
+            🧡 Shared by {recipe.sharerFirstName || "a Savor cook"}
             {recipe.saveCount > 0
               ? ` · saved ${recipe.saveCount} ${recipe.saveCount === 1 ? "time" : "times"}`
               : ""}
