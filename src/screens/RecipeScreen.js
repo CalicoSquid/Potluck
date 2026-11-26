@@ -343,8 +343,8 @@ export default function RecipeScreen({ navigation, route }) {
               locked
                 ? "Tap to brag about it"
                 : replaceName
-                  ? "Replaces today's pick"
-                  : "Your one save for today"
+                  ? "Overrules today's verdict"
+                  : "Make it tonight's verdict"
             }
             gradientColors={TEAL_GRADIENT}
             shadowColor={TEAL_SHADOW}

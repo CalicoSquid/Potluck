@@ -34,7 +34,11 @@ People uninstall after a few spins because the picks ignore time and diet. The b
 ## Progress
 - Step 1 done (`19d0fc4`): terms.js, termsStore.js, test:polish checks.
 - Step 2 done (`ce4e7d7`): the query sends source/maxMinutes/rules and asks for diet and ingredientGroups; SpinScreen loads saved terms and shows the no-match line. Verified on the device against the live API on 2026-11-26.
-- Next: step 3, the TermsBar (time chips + House Rules pill), HouseRulesSheet, and stale-verdict behaviour.
+- Step 3 done: TermsBar + HouseRulesSheet + stale verdict (`3578bd2`), compact rules pill and the dev-only onboarding replay via a wheel long-press (`5545a36`), compact wordmark after the first reveal (`f355e80`), House Rules ribbing lines (`aee1bf9`).
+- Step 4 done: the onboarding House Rules step (`5545a36`), diet badges, ingredient section headings and tidier lines (`d1291bb`).
+- Step 5 done: app funnel events (`b893573`). API `c80d48c` (separate app counters) was deployed 2026-11-26, and an appOpens event was verified arriving.
+- Copy tidy-up done: lock subtitle "Make it tonight's verdict" / "Overrules today's verdict"; the side/sauce/drink voice lines are removed.
+- Next: full device review (including a fresh install for onboarding), then the 1.1.0 (vc9) version bump, the EAS production build, and the Play listing.
 
 ## Later (1.2)
 The week plan (5 dinners plus one combined shopping list, handed to Savor), the ingredient-level Void ("banish mushrooms"), and the "ones that got away" history.

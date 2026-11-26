@@ -407,42 +407,11 @@ const VEGGIE_LINES = [
   "A garden-forward prophecy.",
 ];
 
-// Component recipes are deliberate cosmic mischief, not a promise of a full meal.
-export const COMPONENT_LINES = [
-  "You asked for dinner. I supplied a supporting role.",
-  "A bold amount of faith in whatever else is in your fridge.",
-  "Dinner sold separately. You're welcome.",
-  "The universe has delegated the rest to you.",
-];
-export const DRINK_LINES = [
-  "You asked what's for dinner. I didn't promise cutlery.",
-  "Solid food was apparently an optional extra.",
-  "Dinner is looking unusually pourable.",
-  "The universe would like you to hydrate. Dramatically.",
-];
-export const SAUCE_LINES = [
-  "You'll need to improvise the supporting cast.",
-  "The sauce has arrived. The plot is up to you.",
-  "Dinner, in a strictly supporting capacity.",
-  "I brought the gravy. You bring literally everything else.",
-];
 const MORNING_MAIN_LINES = [
   "Dinner for breakfast. Time is your problem.",
   "The morning has taken a surprisingly savoury turn.",
   "Your toast has been overruled.",
 ];
-
-// Match the dish itself, not a sauce/drink mentioned as an accompaniment.
-export const mischiefPoolFor = recipe => {
-  const name = lc(recipe?.name).trim();
-  const category = lc(recipe?.category);
-  if (/\b(drinks?|beverages?|cocktails?|smoothies?)\b/.test(category) ||
-      /\b(smoothie|lemonade|milkshake|iced tea)s?$/.test(name)) return DRINK_LINES;
-  const componentName = !/\b(with|in|served|over|and)\b/.test(name);
-  if (componentName && /\b(sauce|gravy|marinade|dressing|stock|frosting|icing)s?$/.test(name)) return SAUCE_LINES;
-  if (/^(side dish|condiment|seasoning|component)s?$/.test(category)) return COMPONENT_LINES;
-  return null;
-};
 
 // ── Matching helpers ──────────────────────────────────────────────────────────
 
@@ -476,9 +445,6 @@ export const verdictFor = (recipe) => {
     lc(recipe?.cuisine),
     lc(recipe?.name),
   ].join(" ");
-
-  const mischief = mischiefPoolFor(recipe);
-  if (mischief) return pick(mischief);
 
   const mins = totalMins(recipe);
   const pools = [];

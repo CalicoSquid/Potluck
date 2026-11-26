@@ -24,9 +24,11 @@ assert.equal(i.run('expandIngredient("For the sauce:").length'), 0);
 assert.equal(i.run('expandIngredient("1 tsp each cumin and garlic").length'), 2);
 const t=read('time');vm.runInContext(t.source,t.context);
 for(const [input,expected] of [['Serves 6-8','Serves 6-8'],['6-8','Serves 6-8'],['Makes 12 bars','Makes 12 bars'],['4 servings','4 servings'],['',null]]) assert.equal(t.run(`formatYield(${JSON.stringify(input)})`),expected);
+// Sides, sauces and drinks never reach a spin since the API's daypart pools
+// (2026-11-26), so the 'mischief' verdict lines for them were removed in 1.1.0.
 const v=read('spinCopy',{totalMins:()=>0,daypartNow:()=> 'dinner'});vm.runInContext(v.source,v.context);
-for(const [name,pool] of [['Chicken stock','SAUCE_LINES'],['Beef gravy','SAUCE_LINES'],['Strawberry smoothie','DRINK_LINES']]) assert.equal(vm.runInContext(`mischiefPoolFor({name:${JSON.stringify(name)}}) === ${pool}`,v.context),true);
-for(const name of ['Roast lamb with anchovy cream','Pasta in tomato sauce','Chicken in gravy','Hot sauce wings','Prawn cocktail']) assert.equal(v.run(`mischiefPoolFor({name:${JSON.stringify(name)}})`),null);
+assert.equal(vm.runInContext('typeof mischiefPoolFor', v.context), 'undefined');
+assert.equal(typeof v.run('verdictFor({name:"Chicken stock"})'), 'string');
 function walk(dir){ for(const f of fs.readdirSync(dir,{withFileTypes:true})){const p=dir+'/'+f.name;if(f.isDirectory())walk(p);else if(/\.js$/.test(p)) parser.parse(fs.readFileSync(p,'utf8'),{sourceType:'module',plugins:['jsx']});}}
 walk(root+'/src');parser.parse(fs.readFileSync(root+'/App.js','utf8'),{sourceType:'module',plugins:['jsx']});
 console.log('Ingredient, pantry, yield and voice regressions passed; all app JavaScript/JSX parses.');
