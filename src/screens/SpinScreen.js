@@ -54,6 +54,9 @@ import {
   REROLL_LABELS,
 } from "../lib/spinCopy";
 import { RANDOM_RECIPE } from "../apollo/queries";
+import { termVariables, NO_MATCH_LINES } from "../lib/terms";
+import { loadTerms } from "../lib/termsStore";
+import { pick as pickLine } from "../lib/spinCopy";
 import PotluckButton from "../components/PotluckButton";
 import PotluckHeader from "../components/PotluckHeader";
 import ComicBackground from "../components/ComicBackground";
@@ -100,6 +103,13 @@ export default function SpinScreen({ navigation }) {
   const [showOnboarding, setShowOnboarding] = useState(false); // first-run intro, shown once
   const [sessionSpins, setSessionSpins] = useState(0);
   const [seenIds, setSeenIds] = useState([]);
+  // 1.1.0: the user's terms (Time + House Rules), remembered between sessions.
+  const [terms, setTerms] = useState({ timeId: "any", rules: [] });
+  useEffect(() => {
+    let alive = true;
+    loadTerms().then((t) => alive && setTerms(t));
+    return () => { alive = false; };
+  }, []);
   const [errorMsg, setErrorMsg] = useState(null);
   const [headerHeight, setHeaderHeight] = useState(0);
   const [revealSub, setRevealSub] = useState(() => pick(REVEAL_SUBLINES));
@@ -275,7 +285,12 @@ export default function SpinScreen({ navigation }) {
       const excludeIds = [...seenIds, ...bannedIds, ...extraExclude];
 
       const fetchPromise = fetchRecipe({
-        variables: { excludeIds, daypart: daypartNow() },
+        variables: {
+          excludeIds,
+          daypart: daypartNow(),
+          source: "app",
+          ...termVariables(terms.timeId, terms.rules),
+        },
       }).then((res) => {
         const img = res?.data?.randomRecipe?.image;
         if (img) Image.prefetch(img).catch(() => {});
@@ -300,9 +315,11 @@ export default function SpinScreen({ navigation }) {
           const picked = decodeRecipe(data?.randomRecipe);
           if (!picked)
             return recover(
-              bannedIds.length || extraExclude.length
-                ? banishedAllLine()
-                : "The universe drew a blank — spin again.",
+              Object.keys(termVariables(terms.timeId, terms.rules)).length
+                ? pickLine(NO_MATCH_LINES)
+                : bannedIds.length || extraExclude.length
+                  ? banishedAllLine()
+                  : "The universe drew a blank — spin again.",
             );
 
           setRecipe(picked);
@@ -312,7 +329,7 @@ export default function SpinScreen({ navigation }) {
         })
         .catch(() => recover("Something went wrong. Give it another spin."));
     },
-    [phase, loading, seenIds, bannedIds, recipe, scaleAnim, fetchRecipe],
+    [phase, loading, seenIds, bannedIds, recipe, scaleAnim, fetchRecipe, terms],
   );
 
   // Spinning out of a banish is the normal way to leave the moment. The dish
