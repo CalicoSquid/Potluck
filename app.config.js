@@ -9,7 +9,7 @@ export default {
     name: IS_DEV ? "Potluck (Dev)" : "Potluck",
     slug: "potluck-by-savor",
     owner: "calicosquid",
-    version: "1.0.3",
+    version: "1.1.0",
     orientation: "portrait",
     icon: "./assets/playstore_2.png",
     userInterfaceStyle: "light",
@@ -51,7 +51,7 @@ export default {
         ? "com.calicosquid.savorpotluck.dev"
         : "com.calicosquid.savorpotluck",
       // Increment this for every Play Store build submission.
-      versionCode: 8,
+      versionCode: 9,
       // Potluck adds no extra Android permissions here. Dependencies may still
       // contribute normal permissions required for their own runtime behavior.
       permissions: [],
