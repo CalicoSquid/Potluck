@@ -1,4 +1,5 @@
 import { Linking, Platform } from "react-native";
+import { track } from "./events";
 
 // Where an install lands if Savor isn't on the device. Potluck ships iOS config,
 // so hardcoding Play would send an iPhone to an Android listing.
@@ -41,6 +42,7 @@ export const getInstalledSavorScheme = async () => {
 // gone", so the action has to exist wherever a recipe does.
 export const saveToSavor = (recipeId) => {
   if (!recipeId) return;
+  track("savor_click");
   const url = `https://getsavor.recipes/r/${recipeId}`;
   Linking.openURL(`savor://create?url=${encodeURIComponent(url)}`).catch(() => {
     Linking.openURL(STORE_URL).catch(() => {});
@@ -55,6 +57,7 @@ export const claimPotluckSavorTheme = async (scheme = "savor") => {
   const targetScheme =
     __DEV__ && scheme === "savor-dev" ? "savor-dev" : "savor";
   const url = `${targetScheme}://collab?id=${encodeURIComponent(POTLUCK_THEME_ID)}`;
+  track("theme_claim_click");
 
   try {
     await Linking.openURL(url);

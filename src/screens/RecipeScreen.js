@@ -38,6 +38,7 @@ import IngredientList from "../components/IngredientList";
 import { dietBadgeIds } from "../lib/text";
 import { HOUSE_RULES } from "../lib/terms";
 import ShopTab from "../components/ShopTab";
+import { track } from "../lib/events";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
@@ -119,6 +120,7 @@ export default function RecipeScreen({ navigation, route }) {
 
   const handleLock = async () => {
     setConfirmReplace(null);
+    track("lock_in");
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
       () => {},
     );

@@ -65,6 +65,7 @@ import ComicBackground from "../components/ComicBackground";
 import Centerpiece from "../components/Centerpiece";
 import TypewriterVerdict from "../components/TypewriterVerdict";
 import OnboardingSheet from "../components/OnboardingSheet";
+import { track } from "../lib/events";
 
 // ── Layout ────────────────────────────────────────────────────────────────────
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
@@ -457,7 +458,9 @@ export default function SpinScreen({ navigation }) {
   );
 
   const handleSeeRecipe = useCallback(() => {
-    if (recipe && !banishing) navigation.navigate("Recipe", { recipe });
+    if (!recipe || banishing) return;
+    track("recipe_click");
+    navigation.navigate("Recipe", { recipe });
   }, [recipe, banishing, navigation]);
 
   const isSpinning = phase === "spinning";
@@ -467,6 +470,10 @@ export default function SpinScreen({ navigation }) {
   // wordmark steps back to ~55% for the session, giving the reel, verdict and
   // meta line the room the terms row took. It never grows back mid-session.
   const compactHeader = isRevealed || sessionSpins > 0;
+
+  // Funnel: one "visit" per app session, and the third spin of a session.
+  useEffect(() => { track("visit"); }, []);
+  useEffect(() => { if (sessionSpins === 3) track("three_spins"); }, [sessionSpins]);
   useEffect(() => {
     Animated.timing(wordmarkScale, {
       toValue: compactHeader ? WORDMARK_COMPACT : 1,

@@ -31,6 +31,7 @@ import ShareCard from "../components/ShareCard";
 import PotluckButton from "../components/PotluckButton";
 import PotluckHeader from "../components/PotluckHeader";
 import FilingFlight from "../components/FilingFlight";
+import { track } from "../lib/events";
 
 const RECIPE_URL_BASE = "https://getsavor.recipes/r/";
 
@@ -202,6 +203,7 @@ export default function DoneScreen({ navigation, route }) {
   };
 
   const handleShare = () => {
+    track("share");
     if (sharing || !recipe?.name) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     if (imgFailed) return fallbackTextShare();
