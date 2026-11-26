@@ -6,12 +6,11 @@ import React from "react";
 import { Modal, View, Text, Pressable, StyleSheet } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, tealAlpha } from "../constants/colors";
-import { HOUSE_RULES_LINES, normalizeRules } from "../lib/terms";
+import { houseRulesLine } from "../lib/terms";
 import RulesToggles from "./RulesToggles";
 
 export default function HouseRulesSheet({ visible, rules, onChange, onClose }) {
   const insets = useSafeAreaInsets();
-  const active = new Set(normalizeRules(rules));
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
@@ -20,7 +19,7 @@ export default function HouseRulesSheet({ visible, rules, onChange, onClose }) {
         <View style={styles.handle} />
         <Text style={styles.kicker}>HOUSE RULES</Text>
         <Text style={styles.title}>Set the terms once.</Text>
-        <Text style={styles.line}>{active.size ? HOUSE_RULES_LINES.some : HOUSE_RULES_LINES.none}</Text>
+        <Text style={styles.line}>{houseRulesLine(rules)}</Text>
 
         <RulesToggles rules={rules} onChange={onChange} />
 

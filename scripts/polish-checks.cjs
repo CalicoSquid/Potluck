@@ -43,4 +43,8 @@ assert.equal(tm.run('rulesSpokenLabel(["dairyFree","vegetarian"])'), 'Vegetarian
 assert.equal(tm.run('rulesPillLabel([])'), null);
 assert.equal(tm.run('sameTerms({timeId:"20",rules:["vegan"]},{timeId:"20",rules:["vegan","vegetarian"]})'), true);
 assert.equal(tm.run('sameTerms({timeId:"20"},{timeId:"30"})'), false);
+assert.equal(tm.run('houseRulesLine([])'), 'No house rules. The universe is delighted. Chaos it is.');
+assert.equal(tm.run('houseRulesLine(["glutenFree","vegetarian"])'), 'Vegetarian and gluten-free. The universe rolls up its sleeves.');
+assert.equal(tm.run('houseRulesLine(["vegan","vegetarian"])'), "Vegan. The universe has hidden the cheese. You're welcome.");
+assert.ok(tm.run('houseRulesLine(["vegetarian","glutenFree","dairyFree"])').startsWith("That's a lot of terms"));
 console.log('terms checks passed');

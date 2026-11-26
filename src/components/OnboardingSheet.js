@@ -14,6 +14,7 @@ import { Icon } from "react-native-paper";
 import { colors } from "../constants/colors";
 import PotluckButton from "./PotluckButton";
 import RulesToggles from "./RulesToggles";
+import { houseRulesLine } from "../lib/terms";
 
 // The header signature's three pips, rebuilt small so the "three dots" beat
 // points at the actual UI element it's describing.
@@ -188,6 +189,7 @@ export default function OnboardingSheet({ visible, onClose, rules = [], onRulesC
               breaks them. You can change them any time from the wheel.
             </Text>
             <RulesToggles rules={rules} onChange={onRulesChange} />
+            <Text style={styles.rulesRibbing}>{houseRulesLine(rules)}</Text>
           </View>
 
           <View style={styles.paneFoot}>
@@ -472,5 +474,13 @@ const styles = StyleSheet.create({
     color: colors.teal,
     opacity: 0.5,
     letterSpacing: 0.2,
+  },
+  rulesRibbing: {
+    marginTop: 14,
+    color: colors.primary,
+    fontSize: 15,
+    fontStyle: "italic",
+    fontWeight: "600",
+    lineHeight: 21,
   },
 });

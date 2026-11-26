@@ -28,6 +28,29 @@ export const HOUSE_RULES_LINES = {
   some: "The universe respects your boundaries. Mostly.",
 };
 
+// The universe has opinions about your house rules. Friendly ribbing, never a
+// lecture: exact combinations first, then a fallback by count.
+const RULES_RIBBING = {
+  "": "No house rules. The universe is delighted. Chaos it is.",
+  vegetarian: "Vegetarian. The cows send their regards.",
+  vegan: "Vegan. The universe has hidden the cheese. You're welcome.",
+  glutenFree: "Gluten-free. Bread has been informed. It's taking it badly.",
+  dairyFree: "Dairy-free. Somewhere, a cheese board weeps quietly.",
+  "vegetarian,glutenFree": "Vegetarian and gluten-free. The universe rolls up its sleeves.",
+  "vegetarian,dairyFree": "Vegetarian, hold the dairy. Bold. The cosmos approves.",
+  "vegan,glutenFree": "Vegan and gluten-free. Fate accepts the challenge.",
+  "glutenFree,dairyFree": "No gluten, no dairy. The universe is checking the back of every packet.",
+  "vegan,dairyFree": "Vegan and dairy-free. The universe notes the redundancy. Respectfully.",
+};
+
+export const houseRulesLine = (rules) => {
+  const r = normalizeRules(rules);
+  const key = r.join(",");
+  if (RULES_RIBBING[key]) return RULES_RIBBING[key];
+  if (r.length >= 3) return "That's a lot of terms. The universe is taking notes. Small ones.";
+  return "Noted, filed, respected. Mostly.";
+};
+
 export const NO_MATCH_LINES = [
   "Even the cosmos has limits. Loosen a term.",
   "Nothing survived celestial review on those terms.",
