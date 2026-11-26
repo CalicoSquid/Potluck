@@ -72,6 +72,7 @@ const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const WORDMARK_WIDTH = SCREEN_WIDTH * 0.94;
 const WORDMARK_ASPECT = 1500 / 550;
 const WORDMARK_HEIGHT = WORDMARK_WIDTH / WORDMARK_ASPECT;
+const WORDMARK_COMPACT = 0.55;
 
 const CENTER_SIZE = SCREEN_WIDTH * 0.64;
 const SPIN_DURATION = 1800;
@@ -133,6 +134,7 @@ export default function SpinScreen({ navigation }) {
   }));
 
   const scaleAnim = useRef(new Animated.Value(1)).current;
+  const wordmarkScale = useRef(new Animated.Value(1)).current;
   const spinSeq = useRef(0); // invalidates in-flight spins superseded by a newer action
   const bannedIdsRef = useRef([]);
   const banTallyRef = useRef(0); // lifetime bans, drives reaction tier + milestones
@@ -461,6 +463,19 @@ export default function SpinScreen({ navigation }) {
   const isSpinning = phase === "spinning";
   const isRevealed = phase === "revealed" && !!recipe;
 
+  // Once a dish is on screen (first spin, or today's lock on open) the
+  // wordmark steps back to ~55% for the session, giving the reel, verdict and
+  // meta line the room the terms row took. It never grows back mid-session.
+  const compactHeader = isRevealed || sessionSpins > 0;
+  useEffect(() => {
+    Animated.timing(wordmarkScale, {
+      toValue: compactHeader ? WORDMARK_COMPACT : 1,
+      duration: 320,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false, // animates layout size
+    }).start();
+  }, [compactHeader, wordmarkScale]);
+
   const updateTerms = (next) => {
     if (sameTerms(next, terms)) return;
     if (isRevealed) setStaleVerdict(true);
@@ -521,9 +536,12 @@ export default function SpinScreen({ navigation }) {
           overScrollMode="never"
         >
           <View style={styles.wordmarkSlot}>
-            <Image
+            <Animated.Image
               source={require("../../assets/potluck_wordmark.webp")}
-              style={{ width: WORDMARK_WIDTH, height: WORDMARK_HEIGHT }}
+              style={{
+                width: wordmarkScale.interpolate({ inputRange: [0, 1], outputRange: [0, WORDMARK_WIDTH] }),
+                height: wordmarkScale.interpolate({ inputRange: [0, 1], outputRange: [0, WORDMARK_HEIGHT] }),
+              }}
               resizeMode="contain"
             />
           </View>
