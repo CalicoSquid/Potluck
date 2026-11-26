@@ -48,3 +48,13 @@ assert.equal(tm.run('houseRulesLine(["glutenFree","vegetarian"])'), 'Vegetarian 
 assert.equal(tm.run('houseRulesLine(["vegan","vegetarian"])'), "Vegan. The universe has hidden the cheese. You're welcome.");
 assert.ok(tm.run('houseRulesLine(["vegetarian","glutenFree","dairyFree"])').startsWith("That's a lot of terms"));
 console.log('terms checks passed');
+const tx = read('text'); vm.runInContext(tx.source, tx.context);
+for (const [input, expected] of [
+  ['1 clove garlic ((minced))', '1 clove garlic (minced)'],
+  ['1 1/2 tins (21 oz / 600g)   chickpeas (, drained, but still wet)', '1 1/2 tins (21 oz / 600g) chickpeas (drained, but still wet)'],
+  ['salt ()', 'salt'],
+  ['2 cups flour', '2 cups flour'],
+]) assert.equal(tx.run(`tidyLine(${JSON.stringify(input)})`), expected);
+assert.deepEqual(tx.run('dietBadgeIds({vegan:true,vegetarian:true,glutenFree:null,dairyFree:true})'), ['vegan', 'dairyFree']);
+assert.deepEqual(tx.run('dietBadgeIds(null)'), []);
+console.log('text checks passed');

@@ -3,6 +3,7 @@
 // here, so screens render clean text without sprinkling he.decode() everywhere.
 
 import he from "he";
+import { tidyLine } from "./text";
 
 const decodeStr = (s) => (typeof s === "string" ? he.decode(s) : s);
 
@@ -16,7 +17,7 @@ export const decodeRecipe = (r) => {
     cuisine: decodeStr(r.cuisine),
     recipeYield: decodeStr(r.recipeYield),
     ingredients: Array.isArray(r.ingredients)
-      ? r.ingredients.map(decodeStr)
+      ? r.ingredients.map((s) => tidyLine(decodeStr(s)))
       : r.ingredients,
     instructions: Array.isArray(r.instructions)
       ? r.instructions.map(decodeStr)

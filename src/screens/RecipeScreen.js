@@ -35,6 +35,8 @@ import PotluckHeader from "../components/PotluckHeader";
 import TabBar from "../components/TabBar";
 import InlineTimes from "../components/InlineTimes";
 import IngredientList from "../components/IngredientList";
+import { dietBadgeIds } from "../lib/text";
+import { HOUSE_RULES } from "../lib/terms";
 import ShopTab from "../components/ShopTab";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
@@ -67,6 +69,8 @@ export default function RecipeScreen({ navigation, route }) {
   const insets = useSafeAreaInsets();
 
   const tags = [recipe.cuisine, recipe.category].filter(Boolean);
+  // Verified diet flags only (the same ones House Rules filter on).
+  const dietBadges = dietBadgeIds(recipe.diet).map((id) => HOUSE_RULES.find((h) => h.id === id));
   const stickyHeight = 94 + 94 + 30 + 12 + (insets.bottom || 12);
 
   // The hero used to branch on recipe.image being *truthy*, which is not the
@@ -180,11 +184,16 @@ export default function RecipeScreen({ navigation, route }) {
 
         {/* ── Meta ── */}
         <View style={styles.metaSection}>
-          {tags.length > 0 && (
+          {(tags.length > 0 || dietBadges.length > 0) && (
             <View style={styles.tags}>
               {tags.map((tag) => (
                 <View key={tag} style={styles.tag}>
                   <Text style={styles.tagText}>{tag.toUpperCase()}</Text>
+                </View>
+              ))}
+              {dietBadges.map((b) => (
+                <View key={b.id} style={styles.dietTag} accessibilityLabel={`${b.label}, verified`}>
+                  <Text style={styles.dietTagText}>{b.emoji} {b.label.toUpperCase()}</Text>
                 </View>
               ))}
             </View>
@@ -224,6 +233,7 @@ export default function RecipeScreen({ navigation, route }) {
             <IngredientList
               ingredients={recipe.ingredients}
               recipeYield={recipe.recipeYield}
+              groups={recipe.ingredientGroups}
             />
             <View style={styles.sectionDivider} />
             <Text style={styles.sectionLabel}>Steps</Text>
@@ -438,6 +448,20 @@ const styles = StyleSheet.create({
     fontFamily: "RalewayBold",
     fontSize: 11,
     color: "#fff",
+    letterSpacing: 0.5,
+  },
+  dietTag: {
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: "#4caf50",
+    backgroundColor: "rgba(76,175,80,0.08)",
+    paddingVertical: 3,
+    paddingHorizontal: 10,
+  },
+  dietTagText: {
+    fontFamily: "RalewayBold",
+    fontSize: 11,
+    color: "#2e7d32",
     letterSpacing: 0.5,
   },
   recipeName: {

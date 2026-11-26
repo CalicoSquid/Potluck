@@ -6,29 +6,55 @@ import { colors } from "../constants/colors";
 
 import { formatYield } from "../lib/time";
 
-const IngredientList = ({ ingredients, recipeYield }) => (
+// `groups` = recipe.ingredientGroups ([{ label, startIndex }]): a heading is
+// drawn above the ingredient at each startIndex ("For the sauce").
+const IngredientList = ({ ingredients, recipeYield, groups }) => {
+  const headings = new Map(
+    (Array.isArray(groups) ? groups : [])
+      .filter((g) => g && g.label && Number.isInteger(g.startIndex))
+      .map((g) => [g.startIndex, String(g.label).replace(/:\s*$/, "")]),
+  );
+  return (
   <View>
     {recipeYield ? (
       <Text style={styles.yieldText}>{formatYield(recipeYield)}</Text>
     ) : null}
     <PotluckCard>
       {(ingredients || []).map((item, i) => (
-        <View
-          key={i}
-          style={[
-            styles.row,
-            i < ingredients.length - 1 && styles.rowBorder,
-          ]}
-        >
-          <View style={styles.dot} />
-          <Text style={styles.text}>{item}</Text>
-        </View>
+        <React.Fragment key={i}>
+          {headings.has(i) ? (
+            <Text style={[styles.groupHeading, i === 0 && styles.groupHeadingFirst]}>
+              {headings.get(i)}
+            </Text>
+          ) : null}
+          <View
+            style={[
+              styles.row,
+              i < ingredients.length - 1 && !headings.has(i + 1) && styles.rowBorder,
+            ]}
+          >
+            <View style={styles.dot} />
+            <Text style={styles.text}>{item}</Text>
+          </View>
+        </React.Fragment>
       ))}
     </PotluckCard>
   </View>
-);
+  );
+};
 
 const styles = StyleSheet.create({
+  groupHeading: {
+    fontFamily:        "RalewayBold",
+    fontSize:          12,
+    letterSpacing:     0.8,
+    textTransform:     "uppercase",
+    color:             colors.primary,
+    paddingHorizontal: 16,
+    paddingTop:        16,
+    paddingBottom:     2,
+  },
+  groupHeadingFirst: { paddingTop: 10 },
   yieldText: {
     fontFamily:   "Raleway",
     fontSize:     13,
