@@ -32,6 +32,7 @@ import PotluckButton from "../components/PotluckButton";
 import PotluckHeader from "../components/PotluckHeader";
 import FilingFlight from "../components/FilingFlight";
 import { track } from "../lib/events";
+import { bottomInset } from "../lib/navInset";
 
 const RECIPE_URL_BASE = "https://getsavor.recipes/r/";
 
@@ -249,7 +250,7 @@ export default function DoneScreen({ navigation, route }) {
         style={styles.scroll}
         contentContainerStyle={[
           styles.content,
-          { paddingBottom: 28 + (insets.bottom || 12) },
+          { paddingBottom: 28 + Math.max(bottomInset(insets), 12) },
         ]}
         showsVerticalScrollIndicator={false}
       >

@@ -15,6 +15,7 @@ import { colors } from "../constants/colors";
 import PotluckButton from "./PotluckButton";
 import RulesToggles from "./RulesToggles";
 import { houseRulesLine } from "../lib/terms";
+import { bottomInset } from "../lib/navInset";
 
 // The header signature's three pips, rebuilt small so the "three dots" beat
 // points at the actual UI element it's describing.
@@ -101,7 +102,7 @@ export default function OnboardingSheet({ visible, onClose, rules = [], onRulesC
 
   const paneStyle = {
     paddingTop: (insets.top || 0) + 26,
-    paddingBottom: (insets.bottom || 0) + 18,
+    paddingBottom: bottomInset(insets) + 18,
   };
 
   // Swallow Android back while the intro is up — the contract Modal's
@@ -135,23 +136,19 @@ export default function OnboardingSheet({ visible, onClose, rules = [], onRulesC
 
             <View style={styles.beats}>
               <Beat icon="dice-multiple" title="Give it a spin">
-                Tap the wheel — or the button — and a dish appears. Not
-                feeling it? Spin again. The universe is patient. Mostly.
+                Tap the wheel and a dish appears. Not feeling it? Spin again.
               </Beat>
 
               <Beat icon="tune-variant" title="Set the terms">
-                How long you&apos;ve got, plus any house rules. The universe
-                works within them. Mostly.
+                How long you&apos;ve got, plus any house rules.
               </Beat>
 
               <Beat icon="lock-outline" title="Lock in what you'll cook">
-                Spin as much as you like. Nothing counts until you lock one in —
-                that&apos;s dinner settled, and the universe off your back.
+                Nothing counts until you lock one in. Then dinner&apos;s settled.
               </Beat>
 
               <Beat glyph title="The three dots, up top">
-                Your week&apos;s locked-in dishes live there, then fade after
-                seven days.
+                This week&apos;s locked-in dishes, fading after seven days.
               </Beat>
             </View>
           </View>

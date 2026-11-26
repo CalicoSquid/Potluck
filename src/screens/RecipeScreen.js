@@ -69,7 +69,11 @@ export default function RecipeScreen({ navigation, route }) {
   const [activeTab, setActiveTab] = useState("Recipe");
   const insets = useSafeAreaInsets();
 
-  const tags = [recipe.cuisine, recipe.category].filter(Boolean);
+  // Diet words that arrive as a cuisine/category ("Gluten-Free", "Vegan") are
+  // dropped: the verified diet badges below are the only diet claims we show.
+  const tags = [recipe.cuisine, recipe.category]
+    .filter(Boolean)
+    .filter((tag) => !/^(gluten[- ]?free|vegan|vegetarian|dairy[- ]?free|plant[- ]based)$/i.test(tag.trim()));
   // Verified diet flags only (the same ones House Rules filter on).
   const dietBadges = dietBadgeIds(recipe.diet).map((id) => HOUSE_RULES.find((h) => h.id === id));
   const stickyHeight = 94 + 94 + 30 + 12 + (insets.bottom || 12);
