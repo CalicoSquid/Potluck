@@ -30,3 +30,15 @@ for(const name of ['Roast lamb with anchovy cream','Pasta in tomato sauce','Chic
 function walk(dir){ for(const f of fs.readdirSync(dir,{withFileTypes:true})){const p=dir+'/'+f.name;if(f.isDirectory())walk(p);else if(/\.js$/.test(p)) parser.parse(fs.readFileSync(p,'utf8'),{sourceType:'module',plugins:['jsx']});}}
 walk(root+'/src');parser.parse(fs.readFileSync(root+'/App.js','utf8'),{sourceType:'module',plugins:['jsx']});
 console.log('Ingredient, pantry, yield and voice regressions passed; all app JavaScript/JSX parses.');
+
+// ── 1.1.0 terms ───────────────────────────────────────────────────────────────
+const tm = read('terms'); vm.runInContext(tm.source, tm.context);
+assert.deepEqual(tm.run('termVariables("any", [])'), {});
+assert.deepEqual(tm.run('termVariables("20", ["glutenFree","vegetarian","nope"])'), { maxMinutes: 20, rules: ['vegetarian', 'glutenFree'] });
+assert.deepEqual(tm.run('normalizeRules(["vegetarian","vegan","vegan"])'), ['vegan']);
+assert.equal(tm.run('timeTermFor("garbage").id'), 'any');
+assert.equal(tm.run('rulesPillLabel(["glutenFree","vegetarian"])'), '🌱 Veg · GF');
+assert.equal(tm.run('rulesPillLabel([])'), null);
+assert.equal(tm.run('sameTerms({timeId:"20",rules:["vegan"]},{timeId:"20",rules:["vegan","vegetarian"]})'), true);
+assert.equal(tm.run('sameTerms({timeId:"20"},{timeId:"30"})'), false);
+console.log('terms checks passed');
