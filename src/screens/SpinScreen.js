@@ -54,8 +54,10 @@ import {
   REROLL_LABELS,
 } from "../lib/spinCopy";
 import { RANDOM_RECIPE } from "../apollo/queries";
-import { termVariables, NO_MATCH_LINES } from "../lib/terms";
-import { loadTerms } from "../lib/termsStore";
+import { termVariables, NO_MATCH_LINES, STALE_KICKER, timeTermFor, sameTerms } from "../lib/terms";
+import { loadTerms, saveTerms } from "../lib/termsStore";
+import TermsBar from "../components/TermsBar";
+import HouseRulesSheet from "../components/HouseRulesSheet";
 import { pick as pickLine } from "../lib/spinCopy";
 import PotluckButton from "../components/PotluckButton";
 import PotluckHeader from "../components/PotluckHeader";
@@ -110,6 +112,12 @@ export default function SpinScreen({ navigation }) {
     loadTerms().then((t) => alive && setTerms(t));
     return () => { alive = false; };
   }, []);
+  const [rulesOpen, setRulesOpen] = useState(false);
+  // Terms changed after a reveal: the dish on screen no longer answers the
+  // question. It dims, the verdict says so, and Spin becomes the main action.
+  const [staleVerdict, setStaleVerdict] = useState(false);
+  // The term's voice line replaces the idle subline once the user picks one.
+  const [termTouched, setTermTouched] = useState(false);
   const [errorMsg, setErrorMsg] = useState(null);
   const [headerHeight, setHeaderHeight] = useState(0);
   const [revealSub, setRevealSub] = useState(() => pick(REVEAL_SUBLINES));
@@ -323,6 +331,7 @@ export default function SpinScreen({ navigation }) {
             );
 
           setRecipe(picked);
+          setStaleVerdict(false);
           setSeenIds((prev) => [...prev, picked.id]);
           setRevealSub(verdictFor(picked));
           setPhase("revealed");
@@ -451,6 +460,20 @@ export default function SpinScreen({ navigation }) {
 
   const isSpinning = phase === "spinning";
   const isRevealed = phase === "revealed" && !!recipe;
+
+  const updateTerms = (next) => {
+    if (sameTerms(next, terms)) return;
+    if (isRevealed) setStaleVerdict(true);
+    setTerms(next);
+    setTermTouched(true);
+    setErrorMsg(null);
+    saveTerms(next);
+  };
+  const handleTime = (timeId) => {
+    Haptics.selectionAsync().catch(() => {});
+    updateTerms({ ...terms, timeId });
+  };
+  const handleRules = (rules) => updateTerms({ ...terms, rules });
   const isLocked = isRevealed && recipe?.id === committedId;
   // Mid-banish the reroll copy has to read as an exit, not as another cheeky
   // aside — whichever line the session index happens to have landed on.
@@ -512,6 +535,7 @@ export default function SpinScreen({ navigation }) {
                 disabled={isSpinning || loading || banishing}
                 style={({ pressed }) => [
                   styles.wheelTap,
+                  staleVerdict && isRevealed && { opacity: 0.45 },
                   pressed && !isSpinning && { transform: [{ scale: 0.97 }] },
                 ]}
               >
@@ -546,7 +570,7 @@ export default function SpinScreen({ navigation }) {
                 </View>
               ) : isRevealed ? (
                 <>
-                  <TypewriterVerdict text={revealSub} />
+                  <TypewriterVerdict text={staleVerdict ? STALE_KICKER : revealSub} />
                   {(timeStr || yieldStr) && (
                     <View style={styles.metaRow}>
                       {timeStr && (
@@ -593,6 +617,21 @@ export default function SpinScreen({ navigation }) {
             edge — so the hero above it is a constant size and the reel cannot
             drift when the buttons change. */}
         <View style={[styles.dock, { paddingBottom: navPad }]}>
+          {!booting && (
+            <TermsBar
+              timeId={terms.timeId}
+              rules={terms.rules}
+              onTime={handleTime}
+              onOpenRules={() => setRulesOpen(true)}
+              disabled={isSpinning || banishing}
+            />
+          )}
+          <HouseRulesSheet
+            visible={rulesOpen}
+            rules={terms.rules}
+            onChange={handleRules}
+            onClose={() => setRulesOpen(false)}
+          />
           <View
             style={styles.dockInner}
             onLayout={(e) => {
@@ -600,7 +639,7 @@ export default function SpinScreen({ navigation }) {
               if (isRevealed && h > dockFloor) setDockFloor(h);
             }}
           >
-            {booting ? null : isRevealed ? (
+            {booting ? null : isRevealed && !staleVerdict ? (
               <>
                 {/* Nothing moves during a banish — the primary slot keeps its
                   place and just goes dark and dead. The joke is the copy. */}
@@ -695,7 +734,7 @@ export default function SpinScreen({ navigation }) {
                   the wheel is the thing that should be moving, not the copy. */}
                 <View style={styles.dockSublineSlot}>
                   <Text style={styles.dockSubline} numberOfLines={2}>
-                    {isSpinning ? " " : copy.idleSubline}
+                    {isSpinning ? " " : termTouched ? timeTermFor(terms.timeId).line : copy.idleSubline}
                   </Text>
                 </View>
               </Animated.View>
