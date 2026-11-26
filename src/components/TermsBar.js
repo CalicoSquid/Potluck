@@ -5,7 +5,7 @@
 import React from "react";
 import { View, Text, Pressable, StyleSheet } from "react-native";
 import { colors, tealAlpha } from "../constants/colors";
-import { TIME_TERMS, rulesPillLabel } from "../lib/terms";
+import { TIME_TERMS, rulesPillLabel, rulesSpokenLabel } from "../lib/terms";
 
 export default function TermsBar({ timeId, rules, onTime, onOpenRules, disabled }) {
   const pill = rulesPillLabel(rules);
@@ -23,7 +23,7 @@ export default function TermsBar({ timeId, rules, onTime, onOpenRules, disabled 
               accessibilityState={{ checked: active, disabled }}
               style={({ pressed }) => [styles.chip, active && styles.chipActive, pressed && !active && styles.chipPressed]}
             >
-              <Text style={[styles.chipText, active && styles.chipTextActive]} numberOfLines={1}>
+              <Text style={[styles.chipText, active && styles.chipTextActive]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
                 {t.label}
               </Text>
             </Pressable>
@@ -34,7 +34,7 @@ export default function TermsBar({ timeId, rules, onTime, onOpenRules, disabled 
         onPress={onOpenRules}
         disabled={disabled}
         accessibilityRole="button"
-        accessibilityLabel={pill ? `House rules: ${pill}` : "Set house rules"}
+        accessibilityLabel={pill ? `House rules: ${rulesSpokenLabel(rules)}` : "Set house rules"}
         style={({ pressed }) => [styles.pill, pill && styles.pillOn, pressed && styles.chipPressed]}
       >
         <Text style={[styles.pillText, pill && styles.pillTextOn]} numberOfLines={1}>
@@ -62,7 +62,7 @@ const styles = StyleSheet.create({
   chipTextActive: { color: colors.white },
   pill: {
     minHeight: 42,
-    maxWidth: 120,
+    maxWidth: 96,
     paddingHorizontal: 12,
     borderRadius: 14,
     borderWidth: 1,

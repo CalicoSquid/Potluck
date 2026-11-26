@@ -58,12 +58,18 @@ export const termVariables = (timeId, rules) => {
   return vars;
 };
 
-// Pill text, e.g. "🌱 Veg · GF"; null when no rules are set.
+// Pill text: "🌱 Veg" for one rule, icons only for more ("🌱🌾") so the pill
+// never squeezes the time chips; null when no rules are set.
 export const rulesPillLabel = (rules) => {
   const r = normalizeRules(rules).map((id) => HOUSE_RULES.find((h) => h.id === id));
   if (!r.length) return null;
-  return `${r[0].emoji} ${r.map((x) => x.short).join(" · ")}`;
+  if (r.length === 1) return `${r[0].emoji} ${r[0].short}`;
+  return r.map((x) => x.emoji).join("");
 };
+
+// Full names for accessibility, e.g. "Vegetarian, Gluten-free".
+export const rulesSpokenLabel = (rules) =>
+  normalizeRules(rules).map((id) => HOUSE_RULES.find((h) => h.id === id).label).join(", ");
 
 export const sameTerms = (a, b) =>
   timeTermFor(a?.timeId).id === timeTermFor(b?.timeId).id &&

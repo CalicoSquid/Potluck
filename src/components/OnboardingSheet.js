@@ -13,6 +13,7 @@ import { Icon } from "react-native-paper";
 
 import { colors } from "../constants/colors";
 import PotluckButton from "./PotluckButton";
+import RulesToggles from "./RulesToggles";
 
 // The header signature's three pips, rebuilt small so the "three dots" beat
 // points at the actual UI element it's describing.
@@ -88,7 +89,7 @@ const Beat = ({ icon, glyph, image, title, children }) => (
  * the whole closing block fall outside the visible area with no way to scroll
  * to them. An overlay shares the activity's window and cannot desync from it.
  */
-export default function OnboardingSheet({ visible, onClose }) {
+export default function OnboardingSheet({ visible, onClose, rules = [], onRulesChange = () => {} }) {
   const insets = useSafeAreaInsets();
   const [step, setStep] = useState(0);
 
@@ -163,13 +164,51 @@ export default function OnboardingSheet({ visible, onClose }) {
             <PotluckButton
               icon="arrow-right"
               title="One more thing…"
-              subtitle="Where dinner comes from"
+              subtitle="Any house rules?"
               onPress={() => setStep(1)}
             />
           </View>
         </ScrollView>
+      ) : step === 1 ? (
+        // ── Screen 2 — house rules (1.1.0) ───────────────────────────
+        // Asked up front so the very first spin is already theirs: the first
+        // few spins are where people decide whether Potluck is useful.
+        <ScrollView
+          style={styles.pane}
+          contentContainerStyle={[styles.paneContent, paneStyle]}
+          showsVerticalScrollIndicator={false}
+          bounces={false}
+          overScrollMode="never"
+        >
+          <View>
+            <Text style={styles.eyebrow}>HOUSE RULES</Text>
+            <Text style={styles.title}>Any house rules?</Text>
+            <Text style={styles.intro}>
+              Tell the universe once and it will never serve you anything that
+              breaks them. You can change them any time from the wheel.
+            </Text>
+            <RulesToggles rules={rules} onChange={onRulesChange} />
+          </View>
+
+          <View style={styles.paneFoot}>
+            <PotluckButton
+              icon="arrow-right"
+              title={rules.length ? "Those are my terms" : "No rules, surprise me"}
+              subtitle="Where dinner comes from"
+              onPress={() => setStep(2)}
+            />
+            <TouchableOpacity
+              onPress={() => setStep(0)}
+              style={styles.backLink}
+              activeOpacity={0.6}
+              hitSlop={{ top: 10, bottom: 10, left: 16, right: 16 }}
+            >
+              <Text style={styles.backLinkText}>‹ Back to how it works</Text>
+            </TouchableOpacity>
+          </View>
+        </ScrollView>
       ) : (
-        // ── Screen 2 — where dinner comes from (the Savor beat) ──────
+        // ── Screen 3 — where dinner comes from (the Savor beat) ──────
         <ScrollView
           style={styles.pane}
           contentContainerStyle={[styles.paneContent, paneStyle]}
@@ -210,12 +249,12 @@ export default function OnboardingSheet({ visible, onClose }) {
             />
 
             <TouchableOpacity
-              onPress={() => setStep(0)}
+              onPress={() => setStep(1)}
               style={styles.backLink}
               activeOpacity={0.6}
               hitSlop={{ top: 10, bottom: 10, left: 16, right: 16 }}
             >
-              <Text style={styles.backLinkText}>‹ Back to how it works</Text>
+              <Text style={styles.backLinkText}>‹ Back to house rules</Text>
             </TouchableOpacity>
           </View>
         </ScrollView>

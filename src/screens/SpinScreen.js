@@ -532,6 +532,8 @@ export default function SpinScreen({ navigation }) {
             {!booting && (
               <Pressable
                 onPress={isRevealed ? handleSeeRecipe : handleSpin}
+                // Dev builds only: long-press the wheel to replay onboarding.
+                onLongPress={__DEV__ ? () => setShowOnboarding(true) : undefined}
                 disabled={isSpinning || loading || banishing}
                 style={({ pressed }) => [
                   styles.wheelTap,
@@ -744,7 +746,12 @@ export default function SpinScreen({ navigation }) {
       </View>
 
       {!booting && (
-        <OnboardingSheet visible={showOnboarding} onClose={dismissOnboarding} />
+        <OnboardingSheet
+          visible={showOnboarding}
+          onClose={dismissOnboarding}
+          rules={terms.rules}
+          onRulesChange={handleRules}
+        />
       )}
     </View>
   );

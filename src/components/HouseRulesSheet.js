@@ -3,23 +3,15 @@
 // draws recipes verified to fit (rules + AI agree, or a person decided).
 
 import React from "react";
-import { Modal, View, Text, Pressable, Switch, StyleSheet } from "react-native";
+import { Modal, View, Text, Pressable, StyleSheet } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, tealAlpha } from "../constants/colors";
-import { HOUSE_RULES, HOUSE_RULES_LINES, normalizeRules } from "../lib/terms";
+import { HOUSE_RULES_LINES, normalizeRules } from "../lib/terms";
+import RulesToggles from "./RulesToggles";
 
 export default function HouseRulesSheet({ visible, rules, onChange, onClose }) {
   const insets = useSafeAreaInsets();
   const active = new Set(normalizeRules(rules));
-  // Vegan covers vegetarian: show vegetarian as on (and locked) when vegan is.
-  const isOn = (id) => active.has(id) || (id === "vegetarian" && active.has("vegan"));
-
-  const toggle = (id, value) => {
-    const next = new Set(active);
-    if (value) next.add(id);
-    else next.delete(id);
-    onChange(normalizeRules([...next]));
-  };
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
@@ -30,25 +22,7 @@ export default function HouseRulesSheet({ visible, rules, onChange, onClose }) {
         <Text style={styles.title}>Set the terms once.</Text>
         <Text style={styles.line}>{active.size ? HOUSE_RULES_LINES.some : HOUSE_RULES_LINES.none}</Text>
 
-        {HOUSE_RULES.map((r) => {
-          const locked = r.id === "vegetarian" && active.has("vegan");
-          return (
-            <View key={r.id} style={styles.rowItem}>
-              <Text style={styles.rowLabel}>
-                {r.emoji}  {r.label}
-                {locked ? <Text style={styles.rowHint}>  · covered by vegan</Text> : null}
-              </Text>
-              <Switch
-                value={isOn(r.id)}
-                disabled={locked}
-                onValueChange={(v) => toggle(r.id, v)}
-                trackColor={{ false: tealAlpha(0.15), true: colors.primary }}
-                thumbColor={colors.white}
-                accessibilityLabel={r.label}
-              />
-            </View>
-          );
-        })}
+        <RulesToggles rules={rules} onChange={onChange} />
 
         <Text style={styles.footnote}>
           Only dinners we've checked make the cut, so the pool is smaller but honest.
