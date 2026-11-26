@@ -25,11 +25,16 @@ People uninstall after a few spins because the picks ignore time and diet. The b
 - Reword "Lock it in · Your one save for today" (it reads as a limit) to something like "Tonight's verdict". *(The one-lock-per-day decision is pending.)*
 - Include the polish-prototype work (shop persistence, filing animation, contextual voice) once the user has approved it on device. Drop the side/sauce voice lines: sides no longer come up in spins.
 
-## Open decisions (ask before building)
-1. Should onboarding ask for House Rules? (recommended: yes)
-2. Keep one lock per day, or allow several?
-3. Include the polish branch in 1.1.0?
-4. A dinner reminder notification (needs Android's notification permission, which breaks the current no-permissions stance): yes, no, or later?
+## Decisions (2026-11-26)
+1. Onboarding asks for House Rules: **yes**.
+2. Lock-in: **keep one per day** (reword the label, but keep the mechanic).
+3. Polish prototype: **included** (the branch is built on it). Drop the side/sauce voice lines.
+4. Dinner reminder notification: **later** (not decided; no permission in 1.1.0).
+
+## Progress
+- Step 1 done (`19d0fc4`): terms.js, termsStore.js, test:polish checks.
+- Step 2 done (`ce4e7d7`): the query sends source/maxMinutes/rules and asks for diet and ingredientGroups; SpinScreen loads saved terms and shows the no-match line. Verified on the device against the live API on 2026-11-26.
+- Next: step 3, the TermsBar (time chips + House Rules pill), HouseRulesSheet, and stale-verdict behaviour.
 
 ## Later (1.2)
 The week plan (5 dinners plus one combined shopping list, handed to Savor), the ingredient-level Void ("banish mushrooms"), and the "ones that got away" history.
