@@ -16,7 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { Icon } from "react-native-paper";
 import he from "he";
-import * as Haptics from "expo-haptics";
+import * as haptics from "../lib/haptics";
 
 import {
   colors,
@@ -125,9 +125,7 @@ export default function RecipeScreen({ navigation, route }) {
   const handleLock = async () => {
     setConfirmReplace(null);
     track("lock_in");
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
-      () => {},
-    );
+    haptics.success();
 
     // A locked-in dish can never remain in The Void. This also repairs any old
     // inconsistent local state created before locked dishes were protected.

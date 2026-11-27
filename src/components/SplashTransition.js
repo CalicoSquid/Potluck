@@ -8,7 +8,7 @@ import {
   Dimensions,
   Text,
 } from "react-native";
-import * as Haptics from "expo-haptics";
+import * as haptics from "../lib/haptics";
 import { colors } from "../constants/colors";
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("screen");
@@ -137,7 +137,7 @@ const SplashTransition = ({ onReadyToPaint, onDone, fontsReady }) => {
       Animated.timing(glowAnim, { toValue: 0, duration: 380, easing: Easing.out(Easing.quad), useNativeDriver: true }),
     ]).start();
 
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
+    haptics.land();
 
     typeStartRef.current = setTimeout(() => {
       let i = 0;
@@ -210,7 +210,7 @@ const SplashTransition = ({ onReadyToPaint, onDone, fontsReady }) => {
       });
 
       if (tickCount % 3 === 0) {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+        haptics.tick();
       }
 
       const progress = Math.min(tickCount / totalTicks, 1);

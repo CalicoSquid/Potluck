@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { View, StyleSheet, Animated, Easing, Text, Image } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import * as Haptics from "expo-haptics";
+import * as haptics from "../lib/haptics";
 
 import { colors, tealAlpha } from "../constants/colors";
 
@@ -75,7 +75,7 @@ export default function Centerpiece({ phase, recipe, size, badge, banished }) {
         } while (n === p && REEL_SYMBOLS.length > 1);
         return n;
       });
-      if (interval > 120) Haptics.selectionAsync().catch(() => {});
+      if (interval > 120) haptics.tick();
       tickRef.current = setTimeout(tick, interval);
     };
     tickRef.current = setTimeout(tick, 55);
@@ -187,7 +187,7 @@ export default function Centerpiece({ phase, recipe, size, badge, banished }) {
             useNativeDriver: true,
           }),
         ]).start();
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
+        haptics.land();
       } else {
         markerOpacity.setValue(0.9);
       }

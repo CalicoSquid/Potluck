@@ -51,6 +51,21 @@ export const houseRulesLine = (rules) => {
   return "Noted, filed, respected. Mostly.";
 };
 
+// "Mind the clock" (1.1.0 vc10). On (the default): the spin asks for the
+// current daypart, so mornings lean breakfast and evenings lean dinner. Off:
+// no daypart is sent, and the server draws from any meal (breakfast, lunch or
+// dinner — never dessert, snacks or sides). A standing preference, saved with
+// the other terms. Changing it never makes a revealed dish stale: the clock
+// was only ever a preference (the server surprises 20% of the time anyway).
+export const CLOCK_TERM = {
+  label: "Mind the clock",
+  on: "Breakfast in the morning, dinner at night.",
+  off: "Any meal, any hour. Pancakes at midnight? Fair.",
+  ribbing: "Mealtimes are a social construct. Noted.",
+};
+
+export const mindsClock = (terms) => terms?.clock !== false;
+
 export const NO_MATCH_LINES = [
   "Even the cosmos has limits. Loosen a term.",
   "Nothing survived celestial review on those terms.",
@@ -106,4 +121,5 @@ export const recipeFitsTerms = (recipe, terms, minutes) => {
 
 export const sameTerms = (a, b) =>
   timeTermFor(a?.timeId).id === timeTermFor(b?.timeId).id &&
-  normalizeRules(a?.rules).join() === normalizeRules(b?.rules).join();
+  normalizeRules(a?.rules).join() === normalizeRules(b?.rules).join() &&
+  mindsClock(a) === mindsClock(b);

@@ -17,7 +17,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect } from "@react-navigation/native";
 import { Icon } from "react-native-paper";
 import { useLazyQuery } from "@apollo/client/react";
-import * as Haptics from "expo-haptics";
+import * as haptics from "../lib/haptics";
 
 import {
   colors,
@@ -54,7 +54,7 @@ import {
   REROLL_LABELS,
 } from "../lib/spinCopy";
 import { RANDOM_RECIPE } from "../apollo/queries";
-import { termVariables, NO_MATCH_LINES, STALE_KICKER, timeTermFor, sameTerms, recipeFitsTerms } from "../lib/terms";
+import { termVariables, NO_MATCH_LINES, STALE_KICKER, timeTermFor, sameTerms, recipeFitsTerms, mindsClock } from "../lib/terms";
 import { loadTerms, saveTerms } from "../lib/termsStore";
 import TermsBar from "../components/TermsBar";
 import HouseRulesSheet from "../components/HouseRulesSheet";
@@ -108,7 +108,10 @@ export default function SpinScreen({ navigation }) {
   const [sessionSpins, setSessionSpins] = useState(0);
   const [seenIds, setSeenIds] = useState([]);
   // 1.1.0: the user's terms (Time + House Rules), remembered between sessions.
-  const [terms, setTerms] = useState({ timeId: "any", rules: [] });
+  const [terms, setTerms] = useState({ timeId: "any", rules: [], clock: true });
+  // For copy picked inside effects that shouldn't re-run when terms change.
+  const termsRef = useRef(terms);
+  termsRef.current = terms;
   useEffect(() => {
     let alive = true;
     loadTerms().then((t) => alive && setTerms(t));
@@ -194,7 +197,7 @@ export default function SpinScreen({ navigation }) {
         setRecipe(r);
         setSeenIds([r.id]);
         setHadPickOnOpen(true);
-        setRevealSub(verdictFor(r));
+        setRevealSub(verdictFor(r, { clock: mindsClock(termsRef.current) }));
         setPhase("revealed");
       }
     })()
@@ -298,7 +301,8 @@ export default function SpinScreen({ navigation }) {
       const fetchPromise = fetchRecipe({
         variables: {
           excludeIds,
-          daypart: daypartNow(),
+          // Mind the clock off: no daypart, so the server draws any meal.
+          ...(mindsClock(terms) ? { daypart: daypartNow() } : {}),
           source: "app",
           ...termVariables(terms.timeId, terms.rules),
         },
@@ -336,7 +340,7 @@ export default function SpinScreen({ navigation }) {
           setRecipe(picked);
           setStaleVerdict(false);
           setSeenIds((prev) => [...prev, picked.id]);
-          setRevealSub(verdictFor(picked));
+          setRevealSub(verdictFor(picked, { clock: mindsClock(termsRef.current) }));
           setPhase("revealed");
         })
         .catch(() => recover("Something went wrong. Give it another spin."));
@@ -349,7 +353,7 @@ export default function SpinScreen({ navigation }) {
   // idle — restoring it un-struck would hand back a "See the recipe" button for
   // something that is now banned.
   const handleSpin = useCallback(() => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    haptics.tap();
     runSpin({ keepCurrentOnFail: !banishing });
   }, [runSpin, banishing]);
 
@@ -371,11 +375,8 @@ export default function SpinScreen({ navigation }) {
     const victim = recipe;
     const first = !hasBanished;
 
-    // Angered: a heavy thump chased by an error buzz.
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(
-      () => {},
-    );
+    // Angered: the reject click.
+    haptics.reject();
 
     // Lifetime, not void size — so restoring a dish and re-banishing it can't
     // replay a milestone you've already heard.
@@ -414,7 +415,7 @@ export default function SpinScreen({ navigation }) {
   const handleUndo86 = useCallback(() => {
     if (!banishing || !recipe) return;
     const pardoned = recipe;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    haptics.tap();
     banTallyRef.current = Math.max(0, banTallyRef.current - 1);
     setBanTally(banTallyRef.current);
     // No releaseSeen — the dish is still on the reel, so it stays "seen" and
@@ -428,7 +429,10 @@ export default function SpinScreen({ navigation }) {
       pardonLine(Date.now() - banishedAtRef.current, !hasPardonedRef.current),
     );
     hasPardonedRef.current = true;
-  }, [banishing, recipe, applyBannedIds]);
+    // Terms may have changed mid-banish; the pardoned dish has to answer to
+    // the current ones.
+    setStaleVerdict(!recipeFitsTerms(pardoned, terms, totalMins(pardoned)));
+  }, [banishing, recipe, applyBannedIds, terms]);
 
   const handleVoidChange = useCallback(
     (ids) => {
@@ -442,6 +446,7 @@ export default function SpinScreen({ navigation }) {
         if (banishing && recipe && !(next || []).includes(recipe.id)) {
           setBanishing(false);
           setBanishMsg(null);
+          setStaleVerdict(!recipeFitsTerms(recipe, terms, totalMins(recipe)));
         }
       };
 
@@ -454,7 +459,7 @@ export default function SpinScreen({ navigation }) {
         .then((set) => settle([...set]))
         .catch(() => {});
     },
-    [applyBannedIds, banishing, recipe],
+    [applyBannedIds, banishing, recipe, terms],
   );
 
   const handleSeeRecipe = useCallback(() => {
@@ -485,17 +490,25 @@ export default function SpinScreen({ navigation }) {
 
   const updateTerms = (next) => {
     if (sameTerms(next, terms)) return;
-    if (isRevealed) setStaleVerdict(!recipeFitsTerms(recipe, next, totalMins(recipe)));
+    // Mid-banish the dish on the reel is already gone, so it can't go stale;
+    // the new terms simply apply to the next spin. Undo re-checks them.
+    if (isRevealed && !banishing) {
+      setStaleVerdict(!recipeFitsTerms(recipe, next, totalMins(recipe)));
+    }
     setTerms(next);
     setTermTouched(true);
     setErrorMsg(null);
     saveTerms(next);
   };
   const handleTime = (timeId) => {
-    Haptics.selectionAsync().catch(() => {});
+    haptics.tick();
     updateTerms({ ...terms, timeId });
   };
   const handleRules = (rules) => updateTerms({ ...terms, rules });
+  const handleClock = (clock) => {
+    haptics.tick();
+    updateTerms({ ...terms, clock });
+  };
   const isLocked = isRevealed && recipe?.id === committedId;
   // Mid-banish the reroll copy has to read as an exit, not as another cheeky
   // aside — whichever line the session index happens to have landed on.
@@ -650,13 +663,17 @@ export default function SpinScreen({ navigation }) {
               rules={terms.rules}
               onTime={handleTime}
               onOpenRules={() => setRulesOpen(true)}
-              disabled={isSpinning || banishing}
+              // Live during the 86 moment too: "not that, and I've only got
+              // 20 minutes" is exactly when people reach for the terms.
+              disabled={isSpinning}
             />
           )}
           <HouseRulesSheet
             visible={rulesOpen}
             rules={terms.rules}
             onChange={handleRules}
+            clock={mindsClock(terms)}
+            onClockChange={handleClock}
             onClose={() => setRulesOpen(false)}
           />
           <View

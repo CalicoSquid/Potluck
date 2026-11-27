@@ -28,6 +28,9 @@ const SignatureGlyph = () => (
   </View>
 );
 
+const STEP_COUNT = 3;
+const TOP_BAR_H = 24;
+
 // One "how it works" beat: an icon chip on the left, copy on the right.
 const Beat = ({ icon, glyph, image, title, children }) => (
   <View style={styles.beat}>
@@ -100,16 +103,23 @@ export default function OnboardingSheet({ visible, onClose, rules = [], onRulesC
     if (visible) setStep(0);
   }, [visible]);
 
+  // The top bar (step dots + Skip) floats over the panes, so each pane starts
+  // below it.
+  const barTop = (insets.top || 0) + 12;
   const paneStyle = {
-    paddingTop: (insets.top || 0) + 26,
+    paddingTop: barTop + TOP_BAR_H + 14,
     paddingBottom: bottomInset(insets) + 18,
   };
 
-  // Swallow Android back while the intro is up — the contract Modal's
-  // onRequestClose used to hold.
+  // Android back steps backwards through the intro; on the first screen it's
+  // swallowed, matching the contract Modal's onRequestClose used to hold.
+  // Leaving early is what Skip is for.
   useEffect(() => {
     if (!visible) return undefined;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => true);
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      setStep((s) => Math.max(0, s - 1));
+      return true;
+    });
     return () => sub.remove();
   }, [visible]);
 
@@ -117,6 +127,31 @@ export default function OnboardingSheet({ visible, onClose, rules = [], onRulesC
 
   return (
     <View style={styles.screen}>
+      <View style={[styles.topBar, { top: barTop }]} pointerEvents="box-none">
+        <View
+          style={styles.stepDots}
+          accessibilityLabel={`Step ${step + 1} of ${STEP_COUNT}`}
+        >
+          {Array.from({ length: STEP_COUNT }, (_, i) => (
+            <View
+              key={i}
+              style={[styles.stepDot, i === step && styles.stepDotActive]}
+            />
+          ))}
+        </View>
+        {/* Rules picked before skipping are already saved — RulesToggles
+            writes through onRulesChange as each one is flipped. */}
+        <TouchableOpacity
+          onPress={onClose}
+          activeOpacity={0.6}
+          hitSlop={{ top: 12, bottom: 12, left: 16, right: 16 }}
+          accessibilityRole="button"
+          accessibilityLabel="Skip the intro"
+        >
+          <Text style={styles.skipText}>Skip</Text>
+        </TouchableOpacity>
+      </View>
+
       {step === 0 ? (
         // ── Screen 1 — how it works ──────────────────────────────────
         <ScrollView
@@ -148,7 +183,7 @@ export default function OnboardingSheet({ visible, onClose, rules = [], onRulesC
               </Beat>
 
               <Beat glyph title="The three dots, up top">
-                This week&apos;s locked-in dishes, fading after seven days.
+                This week&apos;s dishes, and The Void.
               </Beat>
             </View>
           </View>
@@ -166,8 +201,8 @@ export default function OnboardingSheet({ visible, onClose, rules = [], onRulesC
 
             <PotluckButton
               icon="arrow-right"
-              title="One more thing…"
-              subtitle="Any house rules?"
+              title="Next: house rules"
+              subtitle="Any dealbreakers?"
               onPress={() => setStep(1)}
             />
           </View>
@@ -198,7 +233,7 @@ export default function OnboardingSheet({ visible, onClose, rules = [], onRulesC
             <PotluckButton
               icon="arrow-right"
               title={rules.length ? "Those are my terms" : "No rules, thanks"}
-              subtitle="Where dinner comes from"
+              subtitle="Then one last screen"
               onPress={() => setStep(2)}
             />
             <TouchableOpacity
@@ -278,6 +313,34 @@ const styles = StyleSheet.create({
   },
 
   pane: { flex: 1 },
+
+  // Step dots on the left, Skip on the right, pinned above every pane.
+  topBar: {
+    position: "absolute",
+    left: 28,
+    right: 28,
+    height: TOP_BAR_H,
+    zIndex: 2,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  stepDots: { flexDirection: "row", alignItems: "center", gap: 6 },
+  stepDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: colors.teal,
+    opacity: 0.15,
+  },
+  stepDotActive: { width: 20, backgroundColor: colors.orange, opacity: 1 },
+  skipText: {
+    fontFamily: "RalewaySemiBold",
+    fontSize: 14,
+    color: colors.teal,
+    opacity: 0.55,
+    letterSpacing: 0.2,
+  },
   // flexGrow lets the CTA sit on the bottom edge on a normal phone while still
   // allowing a scroll on one too short to hold the copy.
   //

@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
-  AppState,
   Image,
   Linking,
   Modal,
@@ -14,13 +13,14 @@ import {
   View,
 } from "react-native";
 import Constants from "expo-constants";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import * as Haptics from "expo-haptics";
+import * as haptics from "../lib/haptics";
 import he from "he";
 import { Icon } from "react-native-paper";
 import { useNavigation } from "@react-navigation/native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import PotluckButton from "./PotluckButton";
+import ThemeGiftLine from "./ThemeGiftLine";
+import { bottomInset } from "../lib/navInset";
 import { colors, tealAlpha } from "../constants/colors";
 import { loadReadings, dayKey } from "../lib/readings";
 import {
@@ -28,15 +28,9 @@ import {
   getBanned,
   unbanRecipe,
 } from "../lib/banStore";
-import {
-  claimPotluckSavorTheme,
-  getInstalledSavorScheme,
-  openSavorStore,
-} from "../lib/savor";
 
 const PRIVACY_URL = "https://getsavor.recipes/privacy";
 const COFFEE_URL = "https://buymeacoffee.com/calicosquid";
-const THEME_HANDOFF_KEY = "@potluck/savor-theme-handoff-v1";
 
 // The app is English-only. `undefined` here means "use the device locale",
 // which handed a Spanish tester "sábado" sitting under English chrome — the
@@ -47,7 +41,6 @@ const DATE_LOCALE = "en-GB";
 const TABS = [
   { key: "week", label: "This Week" },
   { key: "void", label: "The Void" },
-  { key: "about", label: "About" },
 ];
 
 // "Today" / "Yesterday" / weekday name for a reading entry.
@@ -97,23 +90,16 @@ const AboutSheet = ({ visible, onClose, onVoidChange, initialTab }) => {
 
   const [readings, setReadings] = useState([]);
   const [voidEntries, setVoidEntries] = useState([]);
-  // The caller owns the meaning of the menu tap: normal screens open About,
-  // Done opens This Week, and a fresh 86 opens The Void. Initialise directly
-  // to that intent so there is no async tab jump on the first visible frame.
-  const [tab, setTab] = useState(initialTab || "about");
+  // The caller owns the meaning of the menu tap: normally This Week, and a
+  // fresh 86 opens The Void. Initialise directly to that intent so there is
+  // no async tab jump on the first visible frame.
+  const [tab, setTab] = useState(initialTab === "void" ? "void" : "week");
+  const isVoid = tab === "void";
+  const insets = useSafeAreaInsets();
   const [voidBusy, setVoidBusy] = useState(false);
   const [voidFeedback, setVoidFeedback] = useState("");
   const [confirmEmptyVoid, setConfirmEmptyVoid] = useState(false);
 
-  // Potluck only needs to know whether Savor exists. Theme ownership remains
-  // Savor's job, where the authenticated collab claim is already idempotent.
-  const [savorScheme, setSavorScheme] = useState(null);
-  const [savorChecked, setSavorChecked] = useState(false);
-  // Potluck cannot verify Savor ownership without becoming an auth client.
-  // Persist only that this device successfully handed the claim intent to
-  // Savor, so the large one-time gift CTA can make room for the next action.
-  const [themeGiftSent, setThemeGiftSent] = useState(false);
-  const [themeGiftStateLoaded, setThemeGiftStateLoaded] = useState(false);
 
   // Drag-to-dismiss uses core Animated + PanResponder. The handle has a
   // dedicated responder; the sheet body only takes over on a downward pull
@@ -146,56 +132,6 @@ const AboutSheet = ({ visible, onClose, onVoidChange, initialTab }) => {
   }, [visible, initialTab, dragY]);
 
   useEffect(() => {
-    if (!visible) return undefined;
-
-    let cancelled = false;
-    // Never render yesterday's detection result while a fresh check is in
-    // flight. This keeps Meet Savor / gift handoff truthful on every open.
-    setSavorScheme(null);
-    setSavorChecked(false);
-
-    const refreshSavor = async () => {
-      const scheme = await getInstalledSavorScheme();
-      if (cancelled) return;
-      setSavorScheme(scheme);
-      setSavorChecked(true);
-    };
-
-    refreshSavor();
-    const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") refreshSavor();
-    });
-
-    return () => {
-      cancelled = true;
-      subscription.remove();
-    };
-  }, [visible]);
-
-  useEffect(() => {
-    if (!visible) return undefined;
-
-    let cancelled = false;
-    setThemeGiftStateLoaded(false);
-
-    AsyncStorage.getItem(THEME_HANDOFF_KEY)
-      .then((value) => {
-        if (cancelled) return;
-        setThemeGiftSent(value === "1");
-        setThemeGiftStateLoaded(true);
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setThemeGiftSent(false);
-        setThemeGiftStateLoaded(true);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [visible]);
-
-  useEffect(() => {
     // Each tab owns its own scroll view. Treat a freshly selected tab as being
     // at the top until that scroll view reports otherwise, so a downward pull
     // can immediately become a sheet-dismiss gesture.
@@ -203,22 +139,6 @@ const AboutSheet = ({ visible, onClose, onVoidChange, initialTab }) => {
   }, [tab]);
 
   const hasReadings = readings.length > 0;
-
-  const sendThemeGift = async () => {
-    if (!savorScheme) return;
-
-    // Persist the attempted handoff before Android backgrounds Potluck to open
-    // Savor. If launching unexpectedly fails, roll the marker back while we
-    // still own the foreground. This is intentionally not an ownership claim.
-    setThemeGiftSent(true);
-    await AsyncStorage.setItem(THEME_HANDOFF_KEY, "1").catch(() => {});
-
-    const handedOff = await claimPotluckSavorTheme(savorScheme);
-    if (handedOff) return;
-
-    setThemeGiftSent(false);
-    await AsyncStorage.removeItem(THEME_HANDOFF_KEY).catch(() => {});
-  };
 
   const openReading = (recipe) => {
     onClose();
@@ -239,9 +159,7 @@ const AboutSheet = ({ visible, onClose, onVoidChange, initialTab }) => {
       const next = voidEntries.filter((item) => item.id !== entry.id);
       publishVoid(next);
       setVoidFeedback("Back in circulation.");
-      Haptics.notificationAsync(
-        Haptics.NotificationFeedbackType.Success,
-      ).catch(() => {});
+      haptics.success();
     } catch {
       setVoidFeedback("The void held on. Try again.");
     } finally {
@@ -254,7 +172,7 @@ const AboutSheet = ({ visible, onClose, onVoidChange, initialTab }) => {
   const releaseEverything = () => {
     if (!voidEntries.length || voidBusy) return;
 
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    haptics.tap();
     setConfirmEmptyVoid(true);
   };
 
@@ -267,9 +185,7 @@ const AboutSheet = ({ visible, onClose, onVoidChange, initialTab }) => {
       publishVoid([]);
       setVoidFeedback("The void has been emptied.");
       setConfirmEmptyVoid(false);
-      Haptics.notificationAsync(
-        Haptics.NotificationFeedbackType.Success,
-      ).catch(() => {});
+      haptics.success();
     } catch {
       setConfirmEmptyVoid(false);
       setVoidFeedback("The void resisted. Try again.");
@@ -382,7 +298,14 @@ const AboutSheet = ({ visible, onClose, onVoidChange, initialTab }) => {
         />
 
         <Animated.View
-          style={[styles.sheet, { transform: [{ translateY: dragY }] }]}
+          style={[
+            styles.sheet,
+            isVoid && styles.sheetVoid,
+            {
+              paddingBottom: bottomInset(insets) + 10,
+              transform: [{ translateY: dragY }],
+            },
+          ]}
           {...dragResponder.panHandlers}
         >
           <View
@@ -391,10 +314,10 @@ const AboutSheet = ({ visible, onClose, onVoidChange, initialTab }) => {
             accessibilityLabel="Drag down to close"
             {...handleDragResponder.panHandlers}
           >
-            <View style={styles.handle} />
+            <View style={[styles.handle, isVoid && styles.handleVoid]} />
           </View>
 
-          <View style={styles.tabs}>
+          <View style={[styles.tabs, isVoid && styles.tabsVoid]}>
             {TABS.map((item) => (
               <TouchableOpacity
                 key={item.key}
@@ -405,6 +328,7 @@ const AboutSheet = ({ visible, onClose, onVoidChange, initialTab }) => {
                 <Text
                   style={[
                     styles.tabLabel,
+                    isVoid && styles.tabLabelVoid,
                     tab === item.key && styles.tabLabelActive,
                   ]}
                 >
@@ -415,11 +339,13 @@ const AboutSheet = ({ visible, onClose, onVoidChange, initialTab }) => {
             ))}
           </View>
 
-          {tab === "week" ? (
-            hasReadings ? (
-              <View>
+          {/* One fixed body height for both tabs, so switching tabs, emptying
+              the void or returning a dish never makes the sheet jump. */}
+          <View style={styles.body}>
+            {tab === "week" ? (
+              hasReadings ? (
                 <ScrollView
-                  style={styles.list}
+                  style={styles.fill}
                   showsVerticalScrollIndicator={false}
                   bounces={false}
                   onScroll={(event) => {
@@ -474,48 +400,44 @@ const AboutSheet = ({ visible, onClose, onVoidChange, initialTab }) => {
                       </TouchableOpacity>
                     );
                   })}
-                </ScrollView>
 
-                <Text style={styles.fade}>
-                  Readings fade after a week. Liked one? Save it to Savor before
-                  it&apos;s gone.
-                </Text>
-              </View>
-            ) : (
-              <View style={styles.emptySection}>
-                <Icon
-                  source="calendar-blank-outline"
-                  size={34}
-                  color={colors.teal}
-                />
-                <Text style={styles.emptyTitle}>No readings yet.</Text>
-                <Text style={styles.emptyBody}>
-                  Lock in a dish and the universe will remember it here for a
-                  week.
-                </Text>
-              </View>
-            )
-          ) : tab === "void" ? (
-            <View style={styles.voidSection}>
-              <View style={styles.voidHeadingRow}>
-                <View style={styles.voidHeadingCopy}>
-                  <Text style={styles.title}>The Void</Text>
-                  <Text style={styles.voidIntro}>
-                    Recipes you&apos;ve 86&apos;d live here, beyond the reach of the
-                    wheel.
+                  <Text style={styles.fade}>
+                    Readings fade after a week. Liked one? Save it to Savor before
+                    it&apos;s gone.
+                  </Text>
+                </ScrollView>
+              ) : (
+                <View style={styles.emptySection}>
+                  <Icon
+                    source="calendar-blank-outline"
+                    size={34}
+                    color={colors.teal}
+                  />
+                  <Text style={styles.emptyTitle}>No readings yet.</Text>
+                  <Text style={styles.emptyBody}>
+                    Lock in a dish and the universe will remember it here for a
+                    week.
                   </Text>
                 </View>
-                <View style={styles.countBadge}>
-                  <Text style={styles.countBadgeText}>{voidEntries.length}</Text>
+              )
+            ) : (
+              <View style={styles.fill}>
+                <View style={styles.voidHeadingRow}>
+                  <View style={styles.voidHeadingCopy}>
+                    <Text style={styles.voidTitle}>The Void</Text>
+                    <Text style={styles.voidIntro}>
+                      Recipes you&apos;ve 86&apos;d live here, beyond the reach of
+                      the wheel.
+                    </Text>
+                  </View>
+                  <View style={styles.countBadge}>
+                    <Text style={styles.countBadgeText}>{voidEntries.length}</Text>
+                  </View>
                 </View>
-              </View>
 
-              {voidEntries.length ? (
-                <>
-                  <View style={styles.voidWell}>
+                {voidEntries.length ? (
                   <ScrollView
-                    style={styles.voidList}
-                    contentContainerStyle={styles.voidListContent}
+                    style={styles.fill}
                     showsVerticalScrollIndicator={false}
                     bounces={false}
                     nestedScrollEnabled
@@ -531,18 +453,22 @@ const AboutSheet = ({ visible, onClose, onVoidChange, initialTab }) => {
                       const recipe = entry.recipe;
                       return (
                         <View key={entry.id} style={styles.voidRow}>
-                          {recipe?.image ? (
-                            <Image
-                              source={{ uri: recipe.image }}
-                              style={styles.voidThumb}
-                            />
-                          ) : (
-                            <View
-                              style={[styles.voidThumb, styles.voidThumbFallback]}
-                            >
-                              <Text style={styles.voidFallbackEmoji}>86</Text>
-                            </View>
-                          )}
+                          <View style={styles.voidThumbWrap}>
+                            {recipe?.image ? (
+                              <Image
+                                source={{ uri: recipe.image }}
+                                style={styles.voidThumb}
+                              />
+                            ) : (
+                              <View
+                                style={[styles.voidThumb, styles.voidThumbFallback]}
+                              >
+                                <Text style={styles.voidFallbackEmoji}>86</Text>
+                              </View>
+                            )}
+                            {/* Banished things lose their colour. */}
+                            <View pointerEvents="none" style={styles.voidThumbShade} />
+                          </View>
 
                           <View style={styles.voidText}>
                             <Text style={styles.voidName} numberOfLines={2}>
@@ -576,141 +502,80 @@ const AboutSheet = ({ visible, onClose, onVoidChange, initialTab }) => {
                       );
                     })}
                   </ScrollView>
-                  </View>
-
-                  <Pressable
-                    style={({ pressed }) => [
-                      styles.emptyVoidButton,
-                      pressed && !voidBusy && styles.buttonPressed,
-                      voidBusy && styles.buttonDisabled,
-                    ]}
-                    onPress={releaseEverything}
-                    disabled={voidBusy}
-                    android_disableSound
-                    accessibilityRole="button"
-                  >
-                    <Icon
-                      source="delete-sweep-outline"
-                      size={18}
-                      color={colors.error}
-                    />
-                    <Text style={styles.emptyVoidLabel}>Empty the void</Text>
-                  </Pressable>
-                </>
-              ) : (
-                <View style={styles.emptySection}>
-                  <Icon
-                    source="creation-outline"
-                    size={36}
-                    color={colors.teal}
-                  />
-                  <Text style={styles.emptyTitle}>Nothing in the void.</Text>
-                  <Text style={styles.emptyBody}>
-                    The universe is mildly relieved.
-                  </Text>
-                </View>
-              )}
-
-              <Text style={styles.voidFeedback} accessibilityLiveRegion="polite">
-                {voidFeedback || " "}
-              </Text>
-            </View>
-          ) : (
-            <ScrollView
-              style={styles.aboutScroll}
-              contentContainerStyle={styles.aboutContent}
-              showsVerticalScrollIndicator={false}
-              bounces
-              nestedScrollEnabled
-              keyboardShouldPersistTaps="handled"
-              onScroll={(event) => {
-                activeScrollYRef.current = event.nativeEvent.contentOffset.y;
-              }}
-              scrollEventThrottle={16}
-            >
-              <Text style={styles.title}>What is this?</Text>
-
-              <Text style={styles.body}>
-                You spin, the universe picks, you cook. No feed, no algorithm,
-                nothing to agonise over. That&apos;s the whole app.
-              </Text>
-              <Text style={styles.body}>
-                Potluck is a small thing made by the people behind{" "}
-                <Text style={styles.bodyStrong}>Savor</Text> — a proper recipe
-                app for people who&apos;d rather cook than scroll. Every recipe
-                here comes from the Savor community.
-              </Text>
-
-              <View style={styles.savorSlot}>
-                {!savorChecked ? null : savorScheme ? (
-                  !themeGiftStateLoaded ? null : themeGiftSent ? (
-                    <View style={styles.themeSentRow}>
-                      <View style={styles.themeSentStatus}>
-                        <Icon
-                          source="check-circle"
-                          size={14}
-                          color={colors.teal}
-                        />
-                        <Text style={styles.themeSentText}>Theme sent to Savor</Text>
-                      </View>
-                      <Text style={styles.themeSentSeparator}>·</Text>
-                      <TouchableOpacity
-                        onPress={sendThemeGift}
-                        activeOpacity={0.62}
-                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                        accessibilityRole="button"
-                        accessibilityLabel="Send the free Potluck theme to Savor again"
-                      >
-                        <Text style={styles.themeResendText}>Send again</Text>
-                      </TouchableOpacity>
-                    </View>
-                  ) : (
-                    <PotluckButton
-                      imageIcon={require("../../assets/potluck-theme-icon.webp")}
-                      title="Claim your Potluck theme"
-                      subtitle="Free in Savor · Fate approved."
-                      onPress={sendThemeGift}
-                    />
-                  )
                 ) : (
-                  <>
-                    <PotluckButton
-                      imageIcon={require("../../assets/savor-logo.webp")}
-                      title="Meet Savor"
-                      subtitle="Your own recipe box. Free to start."
-                      onPress={openSavorStore}
+                  <View style={styles.emptySection}>
+                    <Icon
+                      source="creation-outline"
+                      size={36}
+                      color={colors.orange}
                     />
-                    <Text style={styles.savorTeaser}>
-                      Return here once it&apos;s installed. The cosmos has a small
-                      token of appreciation waiting.
+                    <Text style={[styles.emptyTitle, styles.onVoid]}>
+                      Nothing in the void.
                     </Text>
-                  </>
+                    <Text style={[styles.emptyBody, styles.onVoidMuted]}>
+                      The universe is mildly relieved.
+                    </Text>
+                  </View>
                 )}
-              </View>
 
-              <View style={styles.links}>
-                <TouchableOpacity
-                  onPress={() => Linking.openURL(COFFEE_URL).catch(() => {})}
-                  hitSlop={{ top: 10, bottom: 10, left: 16, right: 16 }}
-                  activeOpacity={0.6}
-                >
-                  <Text style={styles.link}>☕ Buy me a coffee</Text>
-                </TouchableOpacity>
-                <Text style={styles.linkSeparator}>·</Text>
-                <TouchableOpacity
-                  onPress={() => Linking.openURL(PRIVACY_URL).catch(() => {})}
-                  hitSlop={{ top: 10, bottom: 10, left: 16, right: 16 }}
-                  activeOpacity={0.6}
-                >
-                  <Text style={styles.link}>Privacy</Text>
-                </TouchableOpacity>
+                <View style={styles.voidFoot}>
+                  <Text style={styles.voidFeedback} accessibilityLiveRegion="polite">
+                    {voidFeedback || " "}
+                  </Text>
+                  {voidEntries.length ? (
+                    <TouchableOpacity
+                      onPress={releaseEverything}
+                      disabled={voidBusy}
+                      activeOpacity={0.6}
+                      hitSlop={{ top: 10, bottom: 10, left: 16, right: 16 }}
+                      accessibilityRole="button"
+                      style={[styles.emptyVoidLink, voidBusy && styles.buttonDisabled]}
+                    >
+                      <Icon
+                        source="delete-sweep-outline"
+                        size={15}
+                        color={colors.offWhite}
+                      />
+                      <Text style={styles.emptyVoidLabel}>Empty the void</Text>
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
               </View>
+            )}
+          </View>
 
-              <Text style={styles.credit}>
-                Made by CalicoSquid{version ? ` · v${version}` : ""}
-              </Text>
-            </ScrollView>
-          )}
+          {/* What used to be the About tab, reduced to what anyone needed
+              from it. */}
+          <View style={[styles.footer, isVoid && styles.footerVoid]}>
+            {!isVoid ? <ThemeGiftLine style={styles.footerGift} /> : null}
+            <View style={styles.links}>
+              <TouchableOpacity
+                onPress={() => Linking.openURL(COFFEE_URL).catch(() => {})}
+                hitSlop={{ top: 10, bottom: 10, left: 12, right: 12 }}
+                activeOpacity={0.6}
+              >
+                <Text style={[styles.link, isVoid && styles.onVoidMuted]}>
+                  ☕ Buy me a coffee
+                </Text>
+              </TouchableOpacity>
+              <Text style={[styles.linkSeparator, isVoid && styles.onVoidMuted]}>·</Text>
+              <TouchableOpacity
+                onPress={() => Linking.openURL(PRIVACY_URL).catch(() => {})}
+                hitSlop={{ top: 10, bottom: 10, left: 12, right: 12 }}
+                activeOpacity={0.6}
+              >
+                <Text style={[styles.link, isVoid && styles.onVoidMuted]}>Privacy</Text>
+              </TouchableOpacity>
+              {version ? (
+                <>
+                  <Text style={[styles.linkSeparator, isVoid && styles.onVoidMuted]}>·</Text>
+                  <Text style={[styles.credit, isVoid && styles.onVoidMuted]}>
+                    v{version}
+                  </Text>
+                </>
+              ) : null}
+            </View>
+          </View>
         </Animated.View>
 
         {confirmEmptyVoid ? (
@@ -785,6 +650,10 @@ const AboutSheet = ({ visible, onClose, onVoidChange, initialTab }) => {
   );
 };
 
+// The Void's ground. A shade deeper than the cabinet teal, so the tab reads as
+// a different place, not a dark-mode version of This Week.
+const VOID_BG = "#0a1516";
+
 const styles = StyleSheet.create({
   modalRoot: {
     flex: 1,
@@ -794,16 +663,17 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     backgroundColor: "rgba(20,40,41,0.55)",
   },
+  // Fixed height (not maxHeight): content changes never resize the sheet.
   sheet: {
     zIndex: 1,
-    maxHeight: "84%",
+    height: "60%",
     backgroundColor: colors.white,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     paddingHorizontal: 24,
     paddingTop: 8,
-    paddingBottom: 34,
   },
+  sheetVoid: { backgroundColor: VOID_BG },
   sheetHeader: {
     height: 42,
     alignItems: "center",
@@ -815,6 +685,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     backgroundColor: tealAlpha(0.18),
   },
+  handleVoid: { backgroundColor: "rgba(255,255,255,0.18)" },
 
   // ── Tabs ────────────────────────────────────────────────────────────────
   tabs: {
@@ -824,6 +695,7 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
     marginBottom: 16,
   },
+  tabsVoid: { borderBottomColor: "rgba(255,255,255,0.08)" },
   tab: {
     flex: 1,
     alignItems: "center",
@@ -836,6 +708,7 @@ const styles = StyleSheet.create({
     color: colors.teal,
     opacity: 0.4,
   },
+  tabLabelVoid: { color: colors.offWhite },
   tabLabelActive: { opacity: 1 },
   tabUnderline: {
     position: "absolute",
@@ -847,19 +720,16 @@ const styles = StyleSheet.create({
     backgroundColor: colors.orange,
   },
 
+  body: { flex: 1, minHeight: 0 },
+  fill: { flex: 1, minHeight: 0 },
+
   // ── Shared ──────────────────────────────────────────────────────────────
-  title: {
-    fontFamily: "RalewayBold",
-    fontSize: 22,
-    color: colors.teal,
-    marginBottom: 8,
-  },
   fallbackEmoji: { fontFamily: "RalewayBold", fontSize: 17, color: colors.teal },
-  voidFallbackEmoji: { fontFamily: "RalewayBold", fontSize: 17, color: colors.offWhite },
+  voidFallbackEmoji: { fontFamily: "RalewayBold", fontSize: 17, color: colors.primary },
   buttonDisabled: { opacity: 0.45 },
   buttonPressed: { opacity: 0.68 },
   emptySection: {
-    minHeight: 230,
+    flex: 1,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 24,
@@ -879,61 +749,10 @@ const styles = StyleSheet.create({
     opacity: 0.55,
     textAlign: "center",
   },
-
-  // ── Potluck × Savor handoff ───────────────────────────────────────────
-  savorSlot: {
-    minHeight: 0,
-    marginTop: 0,
-    marginBottom: 8,
-  },
-  themeSentRow: {
-    minHeight: 26,
-    marginTop: -2,
-    marginBottom: 8,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "flex-start",
-    gap: 7,
-  },
-  themeSentStatus: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    opacity: 0.7,
-  },
-  themeSentText: {
-    fontFamily: "RalewaySemiBold",
-    fontSize: 12,
-    lineHeight: 16,
-    color: colors.teal,
-  },
-  themeSentSeparator: {
-    fontFamily: "RalewaySemiBold",
-    fontSize: 12,
-    lineHeight: 16,
-    color: colors.teal,
-    opacity: 0.28,
-  },
-  themeResendText: {
-    fontFamily: "RalewayBold",
-    fontSize: 12,
-    lineHeight: 16,
-    color: colors.primary,
-  },
-  savorTeaser: {
-    marginTop: 0,
-    marginBottom: 8,
-    paddingHorizontal: 10,
-    fontFamily: "RalewaySemiBold",
-    fontSize: 11,
-    lineHeight: 17,
-    textAlign: "center",
-    color: colors.teal,
-    opacity: 0.52,
-  },
+  onVoid: { color: colors.offWhite },
+  onVoidMuted: { color: colors.offWhite, opacity: 0.45 },
 
   // ── Readings list ───────────────────────────────────────────────────────
-  list: { maxHeight: 320 },
   readingRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -981,84 +800,99 @@ const styles = StyleSheet.create({
     color: colors.teal,
     opacity: 0.5,
     textAlign: "center",
-    marginTop: 16,
+    marginTop: 14,
+    marginBottom: 6,
   },
 
   // ── The Void ────────────────────────────────────────────────────────────
-  voidSection: {},
   voidHeadingRow: {
     flexShrink: 0,
     flexDirection: "row",
     alignItems: "flex-start",
     gap: 14,
-    marginBottom: 8,
+    marginBottom: 12,
   },
   voidHeadingCopy: { flex: 1 },
+  voidTitle: {
+    fontFamily: "RalewayBold",
+    fontSize: 22,
+    color: colors.offWhite,
+    marginBottom: 6,
+  },
   voidIntro: {
     fontFamily: "Raleway",
     fontSize: 13,
     lineHeight: 19,
-    color: colors.teal,
-    opacity: 0.58,
+    color: colors.offWhite,
+    opacity: 0.55,
   },
+  // Same dress as the 86 button on the reel: orange on black, with a glow.
   countBadge: {
-    minWidth: 32,
-    height: 32,
+    minWidth: 40,
+    height: 40,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 9,
-    borderRadius: 11,
-    backgroundColor: colors.primary,
+    paddingHorizontal: 10,
+    borderRadius: 13,
+    borderWidth: 1.5,
+    borderColor: colors.primary,
+    backgroundColor: colors.black,
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.7,
+    shadowRadius: 10,
+    elevation: 8,
   },
   countBadgeText: {
     fontFamily: "RalewayBold",
-    fontSize: 13,
-    color: colors.white,
+    fontSize: 16,
+    color: colors.primary,
   },
-  voidWell: {
-    borderRadius: 18,
-    overflow: "hidden",
-    backgroundColor: colors.tealDark,
-    borderWidth: 1,
-    borderColor: colors.tealLight,
-  },
-  voidList: { maxHeight: 320 },
-  voidListContent: { paddingHorizontal: 12, paddingVertical: 2 },
   voidRow: {
     minHeight: 74,
     flexDirection: "row",
     alignItems: "center",
-    gap: 11,
-    paddingVertical: 9,
+    gap: 12,
+    paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(255,255,255,0.08)",
+    borderBottomColor: "rgba(255,255,255,0.06)",
   },
-  voidThumb: {
+  voidThumbWrap: {
     width: 54,
     height: 54,
     flexShrink: 0,
     borderRadius: 14,
-    backgroundColor: "rgba(255,255,255,0.08)",
+    overflow: "hidden",
   },
-  voidThumbFallback: {
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.07)",
+  voidThumb: {
+    width: 54,
+    height: 54,
+    borderRadius: 14,
+    backgroundColor: "rgba(255,255,255,0.06)",
   },
+  voidThumbShade: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: VOID_BG,
+    opacity: 0.5,
+  },
+  voidThumbFallback: { alignItems: "center", justifyContent: "center" },
   voidText: { flex: 1, minWidth: 0 },
   voidName: {
     fontFamily: "RalewayBold",
     fontSize: 14,
     lineHeight: 18,
     color: colors.offWhite,
+    opacity: 0.78,
+    textDecorationLine: "line-through",
+    textDecorationColor: colors.primary,
   },
   voidDate: {
-    marginTop: 2,
+    marginTop: 3,
     fontFamily: "Raleway",
-    fontSize: 10,
-    lineHeight: 13,
+    fontSize: 11,
+    lineHeight: 14,
     color: colors.offWhite,
-    opacity: 0.5,
+    opacity: 0.42,
   },
   returnButton: {
     minHeight: 36,
@@ -1067,44 +901,78 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 4,
-    paddingHorizontal: 9,
+    paddingHorizontal: 11,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.2)",
-    backgroundColor: "rgba(255,255,255,0.08)",
+    borderColor: "rgba(255,255,255,0.18)",
   },
   returnLabel: {
     fontFamily: "RalewayBold",
-    fontSize: 11,
+    fontSize: 12,
     color: colors.offWhite,
   },
-  emptyVoidButton: {
+  voidFoot: {
     flexShrink: 0,
-    minHeight: 42,
-    marginTop: 12,
+    alignItems: "center",
+    paddingTop: 8,
+  },
+  voidFeedback: {
+    minHeight: 17,
+    fontFamily: "RalewaySemiBold",
+    fontSize: 12,
+    lineHeight: 16,
+    color: colors.orange,
+    textAlign: "center",
+  },
+  emptyVoidLink: {
+    marginTop: 6,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingVertical: 4,
+    opacity: 0.5,
+  },
+  emptyVoidLabel: {
+    fontFamily: "RalewaySemiBold",
+    fontSize: 12,
+    color: colors.offWhite,
+  },
+
+  // ── Footer (what was About) ─────────────────────────────────────────────
+  footer: {
+    flexShrink: 0,
+    alignItems: "center",
+    paddingTop: 12,
+    marginTop: 4,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  footerVoid: { borderTopColor: "rgba(255,255,255,0.06)" },
+  footerGift: { marginBottom: 8 },
+  links: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 7,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.error + "32",
-    backgroundColor: colors.error + "0A",
+    gap: 8,
   },
-  emptyVoidLabel: {
-    fontFamily: "RalewayBold",
-    fontSize: 12,
-    color: colors.error,
-  },
-  voidFeedback: {
-    flexShrink: 0,
-    minHeight: 17,
-    marginTop: 7,
+  link: {
     fontFamily: "RalewaySemiBold",
+    fontSize: 12,
+    color: colors.teal,
+    opacity: 0.55,
+  },
+  linkSeparator: {
+    fontFamily: "RalewaySemiBold",
+    fontSize: 12,
+    color: colors.teal,
+    opacity: 0.26,
+  },
+  credit: {
+    fontFamily: "Raleway",
     fontSize: 11,
-    lineHeight: 16,
-    color: colors.primary,
-    textAlign: "center",
+    color: colors.teal,
+    opacity: 0.45,
+    letterSpacing: 0.3,
   },
 
   // ── Empty-void confirmation ─────────────────────────────────────────────
@@ -1213,50 +1081,6 @@ const styles = StyleSheet.create({
     color: colors.white,
   },
 
-  // ── About ───────────────────────────────────────────────────────────────
-  aboutScroll: {
-    flexShrink: 1,
-  },
-  aboutContent: {
-    paddingBottom: 4,
-  },
-  body: {
-    fontFamily: "Raleway",
-    fontSize: 14,
-    lineHeight: 21,
-    color: colors.teal,
-    opacity: 0.7,
-    marginBottom: 12,
-  },
-  bodyStrong: { fontFamily: "RalewayBold" },
-  links: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
-    marginTop: 2,
-  },
-  link: {
-    fontFamily: "RalewaySemiBold",
-    fontSize: 13,
-    color: colors.teal,
-    opacity: 0.62,
-  },
-  linkSeparator: {
-    fontFamily: "RalewaySemiBold",
-    fontSize: 12,
-    color: colors.teal,
-    opacity: 0.26,
-  },
-  credit: {
-    fontFamily: "Raleway",
-    fontSize: 11,
-    color: colors.teal,
-    opacity: 0.5,
-    textAlign: "center",
-    marginTop: 10,
-    letterSpacing: 0.3,
-  },
 });
 
 export default AboutSheet;

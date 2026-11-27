@@ -29,6 +29,8 @@ for(const [input,expected] of [['Serves 6-8','Serves 6-8'],['6-8','Serves 6-8'],
 const v=read('spinCopy',{totalMins:()=>0,daypartNow:()=> 'dinner'});vm.runInContext(v.source,v.context);
 assert.equal(vm.runInContext('typeof mischiefPoolFor', v.context), 'undefined');
 assert.equal(typeof v.run('verdictFor({name:"Chicken stock"})'), 'string');
+// Mind the clock off: no brinner ribbing for pancakes at dinner time.
+assert.equal(vm.runInContext('Array.from({length:200},()=>verdictFor({name:"Fluffy pancakes"},{clock:false})).some(l=>BRINNER_LINES.includes(l))', v.context), false);
 function walk(dir){ for(const f of fs.readdirSync(dir,{withFileTypes:true})){const p=dir+'/'+f.name;if(f.isDirectory())walk(p);else if(/\.js$/.test(p)) parser.parse(fs.readFileSync(p,'utf8'),{sourceType:'module',plugins:['jsx']});}}
 walk(root+'/src');parser.parse(fs.readFileSync(root+'/App.js','utf8'),{sourceType:'module',plugins:['jsx']});
 console.log('Ingredient, pantry, yield and voice regressions passed; all app JavaScript/JSX parses.');
@@ -45,6 +47,12 @@ assert.equal(tm.run('rulesSpokenLabel(["dairyFree","vegetarian"])'), 'Vegetarian
 assert.equal(tm.run('rulesPillLabel([])'), null);
 assert.equal(tm.run('sameTerms({timeId:"20",rules:["vegan"]},{timeId:"20",rules:["vegan","vegetarian"]})'), true);
 assert.equal(tm.run('sameTerms({timeId:"20"},{timeId:"30"})'), false);
+// Mind the clock: absent (vc9 store) means on; flipping it is a terms change.
+assert.equal(tm.run('mindsClock({})'), true);
+assert.equal(tm.run('mindsClock({clock:false})'), false);
+assert.equal(tm.run('sameTerms({timeId:"20",rules:[]},{timeId:"20",rules:[],clock:true})'), true);
+assert.equal(tm.run('sameTerms({timeId:"20",rules:[]},{timeId:"20",rules:[],clock:false})'), false);
+assert.equal(tm.run('recipeFitsTerms({}, {timeId:"any",rules:[],clock:false}, 0)'), true);
 assert.equal(tm.run('houseRulesLine([])'), 'No house rules. The universe is delighted. Chaos it is.');
 assert.equal(tm.run('houseRulesLine(["glutenFree","vegetarian"])'), 'Vegetarian and gluten-free. The universe rolls up its sleeves.');
 assert.equal(tm.run('houseRulesLine(["vegan","vegetarian"])'), "Vegan. The universe has hidden the cheese. You're welcome.");

@@ -18,7 +18,7 @@ import AboutSheet from "./AboutSheet";
  *   - Left:  the wheel brand-mark (home) OR back chevron (other screens). On
  *            the home screen the wheel's rainbow spins on every spin.
  *   - Right: the three-dot brand signature. Solid at rest; gives one calm
- *            pulse when a fresh reading is waiting; taps open the About sheet.
+ *            pulse when a fresh reading is waiting; taps open the This Week / Void sheet.
  *   - Bottom: 3px orange gradient thread.
  *
  * Props:
@@ -34,7 +34,7 @@ import AboutSheet from "./AboutSheet";
  *                  normal colourway — used on Done to point at the menu the
  *                  dish was just filed into.
  *   menuTab      — optional. Normal destination for the menu button. Defaults
- *                  to About; Done uses This Week. A pending Void event always
+ *                  to This Week. A pending Void event always
  *                  takes precedence so the tap lands where the signal points.
  */
 
@@ -223,13 +223,13 @@ const PotluckHeader = ({
   voidPending = false,
   onVoidSeen,
   attention = false,
-  menuTab = "about",
+  menuTab = "week",
   filingTargetRef,
 }) => {
   const [aboutVisible, setAboutVisible] = useState(false);
   // Which tab this open should land on. Set at press time because onVoidSeen()
   // flips voidPending false immediately.
-  const [openTab, setOpenTab] = useState("about");
+  const [openTab, setOpenTab] = useState("week");
 
   return (
     <View style={styles.wrap} onLayout={onLayout}>

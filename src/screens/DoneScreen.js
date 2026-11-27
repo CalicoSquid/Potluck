@@ -12,7 +12,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "react-native-paper";
-import * as Haptics from "expo-haptics";
+import * as haptics from "../lib/haptics";
 import { captureRef } from "react-native-view-shot";
 import RNShare from "react-native-share";
 
@@ -27,6 +27,7 @@ import { unbanRecipe } from "../lib/banStore";
 import { fmtTotal } from "../lib/time";
 import { pick } from "../lib/spinCopy";
 import { saveToSavor } from "../lib/savor";
+import ThemeGiftLine from "../components/ThemeGiftLine";
 import ShareCard from "../components/ShareCard";
 import PotluckButton from "../components/PotluckButton";
 import PotluckHeader from "../components/PotluckHeader";
@@ -206,7 +207,7 @@ export default function DoneScreen({ navigation, route }) {
   const handleShare = () => {
     track("share");
     if (sharing || !recipe?.name) return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    haptics.tap();
     if (imgFailed) return fallbackTextShare();
     if (recipe.image && !imgLoaded) {
       // Photo still loading — show the spinner and fire the moment it's ready.
@@ -334,13 +335,13 @@ export default function DoneScreen({ navigation, route }) {
         <View style={styles.savorDivider} />
 
         <View style={styles.savorBlock}>
-          
           <PotluckButton
             imageIcon={require("../../assets/savor-logo.webp")}
             title="Save this to Savor"
             subtitle="Keep it for next time"
             onPress={handleSave}
           />
+          <ThemeGiftLine style={styles.themeGift} />
         </View>
 
         {/* Quiet escape */}
@@ -496,6 +497,7 @@ const styles = StyleSheet.create({
     backgroundColor: tealAlpha(0.14),
   },
   savorBlock: { width: "100%", alignItems: "center", marginTop: 15 },
+  themeGift: { marginTop: 12, paddingHorizontal: 8 },
   savorLine: {
     fontFamily: "Raleway",
     fontSize: 13,

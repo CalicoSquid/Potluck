@@ -439,7 +439,11 @@ const SAVOURY_PIE_WORDS = [
 
 // Usually reflects what landed, but sometimes returns a general fate line.
 // Context is intentionally probabilistic so it remains surprising.
-export const verdictFor = (recipe) => {
+// `clock: false` ("Mind the clock" off) silences the time-of-day jokes: the
+// user asked for any meal at any hour, so the universe doesn't tease them
+// for getting one.
+export const verdictFor = (recipe, { clock = true } = {}) => {
+  const daypart = clock ? daypartNow() : null;
   const hay = [
     lc(recipe?.category),
     lc(recipe?.cuisine),
@@ -498,7 +502,7 @@ export const verdictFor = (recipe) => {
   }
 
   if (
-    daypartNow() === "dinner" &&
+    daypart === "dinner" &&
     hasAny(hay, [
       "breakfast",
       "brunch",
@@ -687,7 +691,7 @@ export const verdictFor = (recipe) => {
     pools.push(VEGGIE_LINES);
   }
 
-  if (daypartNow() === "breakfast" && /\b(roast|curry|lasagn[ae]|stew|burger)\b/.test(lc(recipe?.name))) pools.push(MORNING_MAIN_LINES);
+  if (daypart === "breakfast" && /\b(roast|curry|lasagn[ae]|stew|burger)\b/.test(lc(recipe?.name))) pools.push(MORNING_MAIN_LINES);
 
   if (mins && mins <= 20) {
     pools.push(QUICK_LINES);

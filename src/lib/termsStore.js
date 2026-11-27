@@ -11,15 +11,19 @@ export const loadTerms = async () => {
   try {
     const raw = await AsyncStorage.getItem(KEY);
     const v = raw ? JSON.parse(raw) : {};
-    return { timeId: timeTermFor(v.timeId).id, rules: normalizeRules(v.rules) };
+    // `clock` arrived in vc10; a store written by vc9 has none, which means on.
+    return { timeId: timeTermFor(v.timeId).id, rules: normalizeRules(v.rules), clock: v.clock !== false };
   } catch {
-    return { timeId: DEFAULT_TIME_TERM, rules: [] };
+    return { timeId: DEFAULT_TIME_TERM, rules: [], clock: true };
   }
 };
 
-export const saveTerms = async ({ timeId, rules }) => {
+export const saveTerms = async ({ timeId, rules, clock }) => {
   try {
-    await AsyncStorage.setItem(KEY, JSON.stringify({ timeId: timeTermFor(timeId).id, rules: normalizeRules(rules) }));
+    await AsyncStorage.setItem(
+      KEY,
+      JSON.stringify({ timeId: timeTermFor(timeId).id, rules: normalizeRules(rules), clock: clock !== false }),
+    );
   } catch {
     // Remembering is a convenience; the spin works without it.
   }
