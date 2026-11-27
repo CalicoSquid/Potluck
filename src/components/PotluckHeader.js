@@ -10,7 +10,7 @@ import {
 import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Icon } from "react-native-paper";
-import { colors } from "../constants/colors";
+import { colors, ORIGINAL_GOLD, goldAlpha } from "../constants/colors";
 import AboutSheet from "./AboutSheet";
 
 /**
@@ -33,6 +33,9 @@ import AboutSheet from "./AboutSheet";
  *   attention    — optional. When true, the signature breathes on a loop in the
  *                  normal colourway — used on Done to point at the menu the
  *                  dish was just filed into.
+ *   original     — optional. True while a Savor Original is on screen: all
+ *                  three pips go gold and breathe, and a tap opens Originals.
+ *   onDevLongPress — optional, dev builds only: arms a forced jackpot.
  *   menuTab      — optional. Normal destination for the menu button. Defaults
  *                  to This Week. A pending Void event always
  *                  takes precedence so the tap lands where the signal points.
@@ -43,6 +46,12 @@ const DOT_COLORS = [colors.orange, "#4caf50", "#26a69a"];
 // Same pairing as the 86 stamp on the reel, so it reads as "something's in
 // there" rather than "something's wrong".
 const VOID_DOT_COLORS = [colors.tealDark, colors.orange, colors.teal];
+// The Originals colourway — while a Savor Original is on screen, all three
+// pips turn gold and breathe together, a step apart. It lasts exactly as
+// long as the Original is in view; there is no "unread" state to clear.
+const GOLD_DOT_COLORS = [ORIGINAL_GOLD.deep, ORIGINAL_GOLD.amber, ORIGINAL_GOLD.pale];
+const GOLD_STAGGER = 120;
+const GOLD_CYCLE = 900 + 1100 + GOLD_STAGGER * 2; // one breath + the stagger, so all loops share a period
 
 const WHEEL_SIZE = 38;
 
@@ -105,18 +114,44 @@ const Signature = ({
   hasReading = false,
   voidPending = false,
   attention = false,
+  original = false,
   onPress,
+  onLongPress,
 }) => {
   const dots = useRef(DOT_COLORS.map(() => new Animated.Value(0))).current;
   const greetedRef = useRef(false);
-  const palette = voidPending ? VOID_DOT_COLORS : DOT_COLORS;
+  // A pending Void event wins: it's the most recent thing that happened (an
+  // 86 also takes the Original off screen, so the two never really overlap).
+  const gold = original && !voidPending;
+  const palette = voidPending ? VOID_DOT_COLORS : gold ? GOLD_DOT_COLORS : DOT_COLORS;
+
+  // Gold: every pip breathes on the Void's curve, GOLD_STAGGER apart.
+  const glow = useRef(DOT_COLORS.map(() => new Animated.Value(0))).current;
+  useEffect(() => {
+    if (!gold) {
+      glow.forEach((v) => v.setValue(0));
+      return;
+    }
+    const loops = glow.map((v, i) =>
+      Animated.loop(
+        Animated.sequence([
+          Animated.delay(i * GOLD_STAGGER),
+          Animated.timing(v, { toValue: 1, duration: 900, useNativeDriver: true }),
+          Animated.timing(v, { toValue: 0, duration: 1100, useNativeDriver: true }),
+          Animated.delay(GOLD_CYCLE - 2000 - i * GOLD_STAGGER),
+        ]),
+      ),
+    );
+    loops.forEach((l) => l.start());
+    return () => loops.forEach((l) => l.stop());
+  }, [gold]);
 
   // A slow breath on the middle pip. Two callers, one animation — the void
   // uses it to say "something's in there", Done uses it to say "tonight's dish
   // is filed in here". Deliberately not two similar animations: it's the same
   // loop, the same dot, the same curve, and only the palette differs. Loops
   // until acknowledged — unlike the reading pulse, which fires once.
-  const breathing = voidPending || attention;
+  const breathing = (voidPending || attention) && !gold;
   const ember = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (!breathing) {
@@ -167,12 +202,15 @@ const Signature = ({
   return (
     <TouchableOpacity
       onPress={onPress}
+      onLongPress={onLongPress}
       activeOpacity={0.6}
       hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
-      style={[styles.signature, voidPending && styles.signatureVoid]}
+      style={[styles.signature, voidPending && styles.signatureVoid, gold && styles.signatureGold]}
       accessibilityLabel={
         voidPending
           ? "Menu — something new in the Void"
+          : gold
+            ? "Menu — your Savor Originals"
           : attention
             ? "Menu — tonight's dish is saved in This Week"
             : "Menu — your week and the Void"
@@ -197,7 +235,12 @@ const Signature = ({
                       inputRange: [0, 1],
                       outputRange: [1, 1.5],
                     }),
-                    breathing && i === 1
+                    gold
+                      ? glow[i].interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [1, 1.35],
+                        })
+                      : breathing && i === 1
                       ? ember.interpolate({
                           inputRange: [0, 1],
                           outputRange: [1, 1.35],
@@ -225,6 +268,8 @@ const PotluckHeader = ({
   attention = false,
   menuTab = "week",
   filingTargetRef,
+  original = false,
+  onDevLongPress,
 }) => {
   const [aboutVisible, setAboutVisible] = useState(false);
   // Which tab this open should land on. Set at press time because onVoidSeen()
@@ -256,6 +301,9 @@ const PotluckHeader = ({
             hasReading={hasReading}
             voidPending={voidPending}
             attention={attention}
+            original={original}
+            // Dev builds only (callers pass undefined in release).
+            onLongPress={onDevLongPress}
             onPress={() => {
               // The menu now has an explicit destination instead of asking the
               // sheet to infer one from whatever data happens to exist. That
@@ -264,7 +312,7 @@ const PotluckHeader = ({
               // and a normal menu tap could land in The Void simply because it
               // contained an old ban. Capture the actual intent before clearing
               // the pending flag and mount the sheet directly on that tab.
-              setOpenTab(voidPending ? "void" : menuTab);
+              setOpenTab(voidPending ? "void" : original ? "originals" : menuTab);
               setAboutVisible(true);
               onVoidSeen?.();   // seen is seen — the flag dies on open, not on close
             }}
@@ -336,6 +384,10 @@ const styles = StyleSheet.create({
   signatureVoid: {
     borderColor: colors.orange + "66",
     backgroundColor: colors.tealDark + "0d",
+  },
+  signatureGold: {
+    borderColor: goldAlpha(0.55),
+    backgroundColor: goldAlpha(0.08),
   },
 });
 

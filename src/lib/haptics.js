@@ -52,6 +52,15 @@ export const success = () =>
     ? android(A.Confirm, A.Long_Press)
     : quiet(Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success));
 
+// A Savor Original lands: two heavy thumps ~120 ms apart, distinct from the
+// single land() of a normal reveal. A first find adds three soft settling
+// ticks after it, like coins coming to rest; a repeat find doesn't.
+export const jackpot = ({ firstFind = false } = {}) => {
+  land();
+  setTimeout(land, 120);
+  if (firstFind) [380, 470, 560].forEach((ms) => setTimeout(tick, ms));
+};
+
 // The universe is displeased: the 86.
 export const reject = () =>
   isAndroid

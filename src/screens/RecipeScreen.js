@@ -24,6 +24,7 @@ import {
   TEAL_GRADIENT,
   TEAL_SHADOW,
   PRIMARY_GRADIENT,
+  ORIGINAL_GOLD,
 } from "../constants/colors";
 import { getTodaysReading, commitTodaysPick } from "../lib/readings";
 import { unbanRecipe } from "../lib/banStore";
@@ -65,7 +66,10 @@ export default function RecipeScreen({ navigation, route }) {
   // These dishes are already past — the user came to keep one, not to overwrite
   // tonight's dinner with it, so Savor becomes the primary action and locking
   // in is demoted to a deliberate secondary.
-  const isHistory = mode === "history";
+  // An Original opened from the Originals collection is a keepsake, not
+  // tonight's spin, so it gets the history layout too.
+  const isHistory = mode === "history" || mode === "original";
+  const original = recipe.potluckOriginal?.url ? recipe.potluckOriginal : null;
   const [activeTab, setActiveTab] = useState("Recipe");
   const insets = useSafeAreaInsets();
 
@@ -147,7 +151,7 @@ export default function RecipeScreen({ navigation, route }) {
         backgroundColor="transparent"
       />
 
-      <PotluckHeader onBack={() => navigation.goBack()} />
+      <PotluckHeader onBack={() => navigation.goBack()} original={!!original} />
 
       <ScrollView
         style={styles.scroll}
@@ -202,6 +206,9 @@ export default function RecipeScreen({ navigation, route }) {
               ))}
             </View>
           )}
+          {original ? (
+            <Text style={styles.originalKicker}>★ A Savor Original</Text>
+          ) : null}
           <Text style={styles.recipeName}>{he.decode(recipe.name)}</Text>
           {recipe.description ? (
             <Text style={styles.description}>
@@ -211,13 +218,33 @@ export default function RecipeScreen({ navigation, route }) {
           <InlineTimes times={recipe.times} />
           {/* Every recipe on the wheel came from a real person in the Savor
               community — say so, it's the reason the recipes are any good. */}
-          <Text style={styles.communityLine}>
-            🧡 Shared by {recipe.sharerFirstName || "a Savor cook"}
-            {recipe.saveCount > 0
-              ? ` · saved ${recipe.saveCount} ${recipe.saveCount === 1 ? "time" : "times"}`
-              : ""}
-          </Text>
-          {recipe.sourceUrl ? (
+          {original ? (
+            // An Original comes from our own kitchen, not a community share,
+            // and its story lives on the blog.
+            <TouchableOpacity
+              onPress={() => {
+                track("recipe_click");
+                Linking.openURL(original.url).catch(() => {});
+              }}
+              activeOpacity={0.7}
+              hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+              accessibilityRole="link"
+              accessibilityLabel="Read the story behind this recipe on getsavor.recipes"
+            >
+              <Text style={styles.communityLine}>
+                From Caleb&apos;s kitchen ·{" "}
+                <Text style={styles.originalLink}>Read the story</Text>
+              </Text>
+            </TouchableOpacity>
+          ) : (
+            <Text style={styles.communityLine}>
+              🧡 Shared by {recipe.sharerFirstName || "a Savor cook"}
+              {recipe.saveCount > 0
+                ? ` · saved ${recipe.saveCount} ${recipe.saveCount === 1 ? "time" : "times"}`
+                : ""}
+            </Text>
+          )}
+          {recipe.sourceUrl && !original ? (
             <TouchableOpacity
               onPress={() => Linking.openURL(recipe.sourceUrl).catch(() => {})}
               activeOpacity={0.7}
@@ -278,7 +305,7 @@ export default function RecipeScreen({ navigation, route }) {
                 so it never competes with the lock CTA. */}
             <TouchableOpacity
               style={styles.savorBtn}
-              onPress={() => saveToSavor(recipe.id)}
+              onPress={() => saveToSavor(recipe)}
               activeOpacity={0.7}
               accessibilityRole="button"
               accessibilityLabel="Save this recipe to Savor"
@@ -323,7 +350,7 @@ export default function RecipeScreen({ navigation, route }) {
               subtitle="Keep it for good"
               gradientColors={PRIMARY_GRADIENT}
               shadowColor={TEAL_SHADOW}
-              onPress={() => saveToSavor(recipe.id)}
+              onPress={() => saveToSavor(recipe)}
             />
 
             {/* Still possible, just no longer the only way out. */}
@@ -467,6 +494,19 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.teal,
     opacity: 0.7,
+  },
+  originalKicker: {
+    fontFamily: "RalewayBold",
+    fontSize: 12,
+    letterSpacing: 1.4,
+    textTransform: "uppercase",
+    color: ORIGINAL_GOLD.deep,
+    marginTop: 2,
+  },
+  originalLink: {
+    fontFamily: "RalewayBold",
+    color: ORIGINAL_GOLD.deep,
+    textDecorationLine: "underline",
   },
   dietTag: {
     borderRadius: 20,

@@ -16,7 +16,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect } from "@react-navigation/native";
 import { Icon } from "react-native-paper";
-import { useLazyQuery } from "@apollo/client/react";
+import { useLazyQuery, useApolloClient } from "@apollo/client/react";
 import * as haptics from "../lib/haptics";
 
 import {
@@ -25,6 +25,7 @@ import {
   TEAL_GRADIENT,
   TEAL_SHADOW,
   VOID_GRADIENT,
+  ORIGINAL_GOLD,
 } from "../constants/colors";
 import { getTodaysReading } from "../lib/readings";
 import { hasOnboarded, setOnboarded } from "../lib/onboarding";
@@ -53,7 +54,22 @@ import {
   REVEAL_SUBLINES,
   REROLL_LABELS,
 } from "../lib/spinCopy";
-import { RANDOM_RECIPE } from "../apollo/queries";
+import { RANDOM_RECIPE, POTLUCK_ORIGINALS } from "../apollo/queries";
+import {
+  luckForNextSpin,
+  recordSpin,
+  jackpotLine,
+  foundLine,
+  JACKPOT_86_LINE,
+  JACKPOT_SEALING_LINE,
+} from "../lib/luck";
+import {
+  collectOriginal,
+  foundSlugs,
+  loadOriginalsSet,
+  saveOriginalsSet,
+  originalsTotal,
+} from "../lib/originalsStore";
 import { termVariables, NO_MATCH_LINES, STALE_KICKER, timeTermFor, sameTerms, recipeFitsTerms, mindsClock } from "../lib/terms";
 import { loadTerms, saveTerms } from "../lib/termsStore";
 import TermsBar from "../components/TermsBar";
@@ -65,6 +81,7 @@ import ComicBackground from "../components/ComicBackground";
 import Centerpiece from "../components/Centerpiece";
 import TypewriterVerdict from "../components/TypewriterVerdict";
 import OnboardingSheet from "../components/OnboardingSheet";
+import FilingFlight from "../components/FilingFlight";
 import { track } from "../lib/events";
 
 // ── Layout ────────────────────────────────────────────────────────────────────
@@ -77,6 +94,8 @@ const WORDMARK_COMPACT = 0.55;
 
 const CENTER_SIZE = SCREEN_WIDTH * 0.64;
 const SPIN_DURATION = 1800;
+// How long the reel holds on gold before a Savor Original is revealed.
+const SEALING_MS = 1100;
 
 // The dock's inner height, reserved for every state so the reel above it never
 // moves. Tallest state is the revealed one:
@@ -86,7 +105,7 @@ const SPIN_DURATION = 1800;
 const DOCK_CONTENT_HEIGHT = 154;
 
 // ── Screen ──────────────────────────────────────────────────────────────────--
-export default function SpinScreen({ navigation }) {
+export default function SpinScreen({ navigation, route }) {
   const insets = useSafeAreaInsets();
 
   // Edge-to-edge is mandatory on SDK 54, so this padding is the only thing
@@ -194,6 +213,10 @@ export default function SpinScreen({ navigation }) {
       // commitment is what lasts.
       if (lockedId) {
         const r = entry.recipe;
+        // Today's pick is a Savor Original: it's on screen, so it's gold.
+        if (r?.potluckOriginal?.slug) {
+          setJackpot({ isNew: false, count: 0, total: 0, lifetime: 0, fitsTerms: true });
+        }
         setRecipe(r);
         setSeenIds([r.id]);
         setHadPickOnOpen(true);
@@ -265,13 +288,61 @@ export default function SpinScreen({ navigation }) {
     fetchPolicy: "no-cache",
   });
 
+  // ── Savor Originals (1.2) ──────────────────────────────────────────────────
+  // `jackpot` describes the Original on the reel, or null for a normal dish:
+  // { isNew, count, total, lifetime, fitsTerms }. The full set is cached so
+  // the "n / total" survives offline and grows as Originals are added.
+  const client = useApolloClient();
+  const [jackpot, setJackpot] = useState(null);
+  const originalsSetRef = useRef([]);
+  const refreshOriginalsSet = useCallback(async () => {
+    try {
+      const { data } = await client.query({ query: POTLUCK_ORIGINALS, fetchPolicy: "no-cache" });
+      const list = (data?.potluckOriginals || []).map(decodeRecipe);
+      if (list.length) {
+        originalsSetRef.current = list;
+        saveOriginalsSet(list);
+      }
+    } catch {
+      // Offline: the cached set (below) stands in.
+    }
+    return originalsSetRef.current;
+  }, [client]);
+  useEffect(() => {
+    loadOriginalsSet().then((cached) => {
+      if (!originalsSetRef.current.length) originalsSetRef.current = cached;
+    });
+    refreshOriginalsSet();
+  }, [refreshOriginalsSet]);
+
+  // Dev builds only: long-press the header's dots to make the next spin a
+  // jackpot, picked on the device from the real set (unfound first, house
+  // rules respected) so no production counter moves. __DEV__ is false in
+  // release builds, so this never ships as a working path.
+  const devJackpotRef = useRef(false);
+  const armDevJackpot = __DEV__
+    ? () => {
+        devJackpotRef.current = true;
+        haptics.success();
+      }
+    : undefined;
+  const devJackpotPick = async (excludeIds, found) => {
+    const set = originalsSetRef.current.length ? originalsSetRef.current : await refreshOriginalsSet();
+    const fits = set.filter(
+      (r) => !excludeIds.includes(r.id) && recipeFitsTerms(r, { timeId: "any", rules: termsRef.current.rules }, 0),
+    );
+    const unfound = fits.filter((r) => !found.includes(r.potluckOriginal.slug));
+    const pool = unfound.length ? unfound : fits;
+    return pool.length ? pool[Math.floor(Math.random() * pool.length)] : null;
+  };
+
   // The shared spin engine. `extraExclude` lets a 86 drop the just-banned dish in
   // the same breath it spins a replacement; `keepCurrentOnFail` decides whether a
   // failed fetch falls back onto the current dish (a reroll) or to idle (a 86,
   // where the current dish is the one we just cast out).
   const runSpin = useCallback(
     ({ extraExclude = [], keepCurrentOnFail = true } = {}) => {
-      if (phase === "spinning" || loading) return;
+      if (phase === "spinning" || phase === "sealing" || loading) return;
 
       const seq = ++spinSeq.current;
       setErrorMsg(null);
@@ -297,16 +368,30 @@ export default function SpinScreen({ navigation }) {
       ]).start();
 
       const excludeIds = [...seenIds, ...bannedIds, ...extraExclude];
+      const forceJackpot = __DEV__ && devJackpotRef.current;
+      devJackpotRef.current = false;
 
-      const fetchPromise = fetchRecipe({
-        variables: {
-          excludeIds,
-          // Mind the clock off: no daypart, so the server draws any meal.
-          ...(mindsClock(terms) ? { daypart: daypartNow() } : {}),
-          source: "app",
-          ...termVariables(terms.timeId, terms.rules),
+      const fetchPromise = Promise.all([luckForNextSpin(), foundSlugs()]).then(
+        async ([luck, found]) => {
+          if (forceJackpot) {
+            const forced = await devJackpotPick(excludeIds, found);
+            if (forced) return { data: { randomRecipe: forced } };
+          }
+          return fetchRecipe({
+            variables: {
+              excludeIds,
+              // Mind the clock off: no daypart, so the server draws any meal.
+              ...(mindsClock(terms) ? { daypart: daypartNow() } : {}),
+              source: "app",
+              ...termVariables(terms.timeId, terms.rules),
+              // The jackpot: luck from this device's counts (lib/luck.js);
+              // collector mode so an Original can be any Original that fits
+              // the House Rules, unfound first.
+              ...(luck ? { luck, collector: true, foundOriginals: found } : {}),
+            },
+          });
         },
-      }).then((res) => {
+      ).then((res) => {
         const img = res?.data?.randomRecipe?.image;
         if (img) Image.prefetch(img).catch(() => {});
         return res;
@@ -316,6 +401,7 @@ export default function SpinScreen({ navigation }) {
 
       const recover = (msg) => {
         if (seq !== spinSeq.current) return;
+        if (!(keepCurrentOnFail && recipe)) setJackpot(null);
         setPhase(keepCurrentOnFail && recipe ? "revealed" : "idle");
         setErrorMsg(msg);
       };
@@ -337,16 +423,64 @@ export default function SpinScreen({ navigation }) {
                   : "The universe drew a blank — spin again.",
             );
 
-          setRecipe(picked);
-          setStaleVerdict(false);
-          setSeenIds((prev) => [...prev, picked.id]);
-          setRevealSub(verdictFor(picked, { clock: mindsClock(termsRef.current) }));
-          setPhase("revealed");
+          const isOriginal = !!picked.potluckOriginal?.slug;
+          // Counts and collection are written before the reveal, so a find is
+          // kept even if the user leaves straight away.
+          return Promise.all([
+            recordSpin(isOriginal),
+            isOriginal ? collectOriginal(picked) : null,
+          ]).then(([lifetime, collected]) => {
+            if (seq !== spinSeq.current) return;
+            const fitsTerms = recipeFitsTerms(picked, termsRef.current, totalMins(picked));
+            setJackpot(
+              isOriginal
+                ? {
+                    isNew: collected.isNew,
+                    count: collected.count,
+                    // 0 when the set never loaded; foundLine then omits it.
+                    total: originalsSetRef.current.length
+                      ? originalsTotal(originalsSetRef.current, collected.count)
+                      : 0,
+                    lifetime,
+                    fitsTerms,
+                  }
+                : null,
+            );
+            setRecipe(picked);
+            setStaleVerdict(false);
+            setSeenIds((prev) => [...prev, picked.id]);
+            setRevealSub(
+              isOriginal
+                ? jackpotLine({ lifetime, isNew: collected.isNew, fitsTerms })
+                : verdictFor(picked, { clock: mindsClock(termsRef.current) }),
+            );
+            if (!isOriginal) {
+              setPhase("revealed");
+              return;
+            }
+            // The jackpot beat: the reel stops on gold and holds, silent,
+            // on "…hold on. That one's ours." Then the reveal.
+            setPhase("sealing");
+            setTimeout(() => {
+              if (seq === spinSeq.current) setPhase("revealed");
+            }, SEALING_MS);
+          });
         })
         .catch(() => recover("Something went wrong. Give it another spin."));
     },
     [phase, loading, seenIds, bannedIds, recipe, scaleAnim, fetchRecipe, terms],
   );
+
+  // Done's "Spin again" returns here with a fresh `respin` stamp: spin once,
+  // as soon as the wheel has finished booting. Each stamp spins only once.
+  const respin = route?.params?.respin;
+  const handledRespin = useRef(null);
+  useEffect(() => {
+    if (!respin || booting || handledRespin.current === respin) return;
+    handledRespin.current = respin;
+    haptics.tap();
+    runSpin();
+  }, [respin, booting, runSpin]);
 
   // Spinning out of a banish is the normal way to leave the moment. The dish
   // still on screen is the one we just cast out, so a failed fetch must land at
@@ -395,7 +529,9 @@ export default function SpinScreen({ navigation }) {
       markBanishedBefore();
     }
 
-    setBanishMsg(first ? FIRST_BANISH : banReactionFor(count));
+    // An Original keeps its place in the collection; it just won't come up
+    // again (its id is in the Void like any other).
+    setBanishMsg(jackpot ? JACKPOT_86_LINE : first ? FIRST_BANISH : banReactionFor(count));
     banishedAtRef.current = Date.now();
     setBanishing(true); // recipe stays as the struck victim; phase stays "revealed"
     setVoidPending(true); // the header's signature pulses once on open, then dies
@@ -407,6 +543,7 @@ export default function SpinScreen({ navigation }) {
     committedId,
     hasBanished,
     applyBannedIds,
+    jackpot,
   ]);
 
   // The way back out. Lives in the exact slot the 86 button occupied, so the
@@ -468,8 +605,16 @@ export default function SpinScreen({ navigation }) {
     navigation.navigate("Recipe", { recipe });
   }, [recipe, banishing, navigation]);
 
-  const isSpinning = phase === "spinning";
+  // Sealing (the jackpot beat) counts as spinning for every control.
+  const isSealing = phase === "sealing";
+  const isSpinning = phase === "spinning" || isSealing;
   const isRevealed = phase === "revealed" && !!recipe;
+  const showOriginal = isRevealed && !!jackpot && !banishing;
+  // First-find flight (trial, 27 Nov): a small copy of the photo files itself
+  // into the header dots, which are already gold.
+  const flightContainerRef = useRef(null);
+  const flightSourceRef = useRef(null);
+  const flightTargetRef = useRef(null);
 
   // Once a dish is on screen (first spin, or today's lock on open) the
   // wordmark steps back to ~55% for the session, giving the reel, verdict and
@@ -523,7 +668,7 @@ export default function SpinScreen({ navigation }) {
   const yieldStr = isRevealed ? recipe.recipeYield : null;
 
   return (
-    <View style={styles.root}>
+    <View ref={flightContainerRef} collapsable={false} style={styles.root}>
       <StatusBar
         barStyle="dark-content"
         translucent
@@ -539,6 +684,9 @@ export default function SpinScreen({ navigation }) {
         onLayout={(e) => setHeaderHeight(e.nativeEvent.layout.height)}
         voidPending={voidPending}
         onVoidSeen={() => setVoidPending(false)}
+        original={showOriginal}
+        onDevLongPress={armDevJackpot}
+        filingTargetRef={flightTargetRef}
       />
 
       <View style={styles.body}>
@@ -579,17 +727,23 @@ export default function SpinScreen({ navigation }) {
                   pressed && !isSpinning && { transform: [{ scale: 0.97 }] },
                 ]}
               >
+                <View ref={flightSourceRef} collapsable={false}>
                 <Centerpiece
                   phase={phase}
                   recipe={recipe}
                   size={CENTER_SIZE}
                   banished={banishing}
+                  original={showOriginal}
+                  firstFind={!!jackpot?.isNew}
                   badge={
                     isRevealed && !banishing && recipe?.id === committedId
-                      ? "LOCKED IN"
-                      : null
+                      ? jackpot ? "★ LOCKED IN" : "LOCKED IN"
+                      : showOriginal
+                        ? "★ SAVOR ORIGINAL"
+                        : null
                   }
                 />
+                </View>
               </Pressable>
             )}
 
@@ -610,6 +764,12 @@ export default function SpinScreen({ navigation }) {
                 </View>
               ) : isRevealed ? (
                 <>
+                  {showOriginal && !staleVerdict ? (
+                    // First find: says where it went (and that there's more).
+                    <Text style={styles.originalBanner} numberOfLines={1}>
+                      {jackpot.isNew ? foundLine(jackpot.count, jackpot.total) : "★ A Savor Original"}
+                    </Text>
+                  ) : null}
                   <TypewriterVerdict text={staleVerdict ? STALE_KICKER : revealSub} />
                   {(timeStr || yieldStr) && (
                     <View style={styles.metaRow}>
@@ -635,6 +795,8 @@ export default function SpinScreen({ navigation }) {
                     </Text>
                   ) : null}
                 </>
+              ) : isSealing ? (
+                <Text style={[styles.headline, styles.sealingLine]}>{JACKPOT_SEALING_LINE}</Text>
               ) : isSpinning ? (
                 <Text style={styles.headline}>The universe is deciding…</Text>
               ) : errorMsg ? (
@@ -787,6 +949,15 @@ export default function SpinScreen({ navigation }) {
         </View>
       </View>
 
+      <FilingFlight
+        ready={showOriginal && !!jackpot?.isNew}
+        image={recipe?.image}
+        sourceRef={flightSourceRef}
+        targetRef={flightTargetRef}
+        containerRef={flightContainerRef}
+        borderColor={ORIGINAL_GOLD.amber}
+      />
+
       {!booting && (
         <OnboardingSheet
           visible={showOnboarding}
@@ -849,6 +1020,17 @@ const styles = StyleSheet.create({
     lineHeight: 28,
     color: colors.teal,
     textAlign: "center",
+  },
+
+  sealingLine: { color: ORIGINAL_GOLD.deep },
+  originalBanner: {
+    fontFamily: "RalewayBold",
+    fontSize: 11,
+    letterSpacing: 1.4,
+    textTransform: "uppercase",
+    color: ORIGINAL_GOLD.deep,
+    textAlign: "center",
+    marginBottom: 4,
   },
 
   errorText: {

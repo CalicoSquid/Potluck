@@ -21,8 +21,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import ThemeGiftLine from "./ThemeGiftLine";
 import { bottomInset } from "../lib/navInset";
-import { colors, tealAlpha } from "../constants/colors";
+import { colors, tealAlpha, ORIGINAL_GOLD, goldAlpha } from "../constants/colors";
 import { loadReadings, dayKey } from "../lib/readings";
+import { loadFound, loadOriginalsSet, originalsTotal } from "../lib/originalsStore";
 import {
   clearBannedRecipes,
   getBanned,
@@ -38,10 +39,18 @@ const COFFEE_URL = "https://buymeacoffee.com/calicosquid";
 // localisation pass to hang it off.
 const DATE_LOCALE = "en-GB";
 
+// Originals only joins the tabs once the device has found one: an empty
+// "0 / n" grid would turn a side quest into a checklist.
 const TABS = [
   { key: "week", label: "This Week" },
+  { key: "originals", label: "Originals" },
   { key: "void", label: "The Void" },
 ];
+
+const foundWhen = (timestamp) =>
+  timestamp
+    ? `Found ${new Date(timestamp).toLocaleDateString(DATE_LOCALE, { day: "numeric", month: "short", year: "numeric" })}`
+    : "Found on the wheel";
 
 // "Today" / "Yesterday" / weekday name for a reading entry.
 const relDay = (entry) => {
@@ -93,8 +102,12 @@ const AboutSheet = ({ visible, onClose, onVoidChange, initialTab }) => {
   // The caller owns the meaning of the menu tap: normally This Week, and a
   // fresh 86 opens The Void. Initialise directly to that intent so there is
   // no async tab jump on the first visible frame.
-  const [tab, setTab] = useState(initialTab === "void" ? "void" : "week");
+  const [tab, setTab] = useState(
+    initialTab === "void" || initialTab === "originals" ? initialTab : "week",
+  );
   const isVoid = tab === "void";
+  const [found, setFound] = useState([]);
+  const [originalsCount, setOriginalsCount] = useState(0);
   const insets = useSafeAreaInsets();
   const [voidBusy, setVoidBusy] = useState(false);
   const [voidFeedback, setVoidFeedback] = useState("");
@@ -118,11 +131,15 @@ const AboutSheet = ({ visible, onClose, onVoidChange, initialTab }) => {
     setVoidFeedback("");
     setConfirmEmptyVoid(false);
 
-    Promise.all([loadReadings(), getBanned()])
-      .then(([readingList, bannedList]) => {
+    Promise.all([loadReadings(), getBanned(), loadFound(), loadOriginalsSet()])
+      .then(([readingList, bannedList, foundList, set]) => {
         if (cancelled) return;
         setReadings(readingList);
         setVoidEntries(bannedList);
+        // Newest find first, like This Week.
+        setFound([...foundList].reverse());
+        // 0 = the full set has never loaded; the badge then shows the count only.
+        setOriginalsCount(set.length ? originalsTotal(set, foundList.length) : 0);
       })
       .catch(() => {});
 
@@ -144,6 +161,18 @@ const AboutSheet = ({ visible, onClose, onVoidChange, initialTab }) => {
     onClose();
     navigation.push("Recipe", { recipe, mode: "history" });
   };
+
+  const openOriginal = (recipe) => {
+    if (!recipe) return;
+    onClose();
+    navigation.push("Recipe", { recipe, mode: "original" });
+  };
+
+  // The tab is hidden until the first find, unless the caller asked for it
+  // (a tap on gold dots always means there is one).
+  const visibleTabs = TABS.filter(
+    (t) => t.key !== "originals" || found.length > 0 || initialTab === "originals",
+  );
 
   const publishVoid = (nextEntries) => {
     setVoidEntries(nextEntries);
@@ -318,7 +347,7 @@ const AboutSheet = ({ visible, onClose, onVoidChange, initialTab }) => {
           </View>
 
           <View style={[styles.tabs, isVoid && styles.tabsVoid]}>
-            {TABS.map((item) => (
+            {visibleTabs.map((item) => (
               <TouchableOpacity
                 key={item.key}
                 style={styles.tab}
@@ -334,7 +363,14 @@ const AboutSheet = ({ visible, onClose, onVoidChange, initialTab }) => {
                 >
                   {item.label}
                 </Text>
-                {tab === item.key && <View style={styles.tabUnderline} />}
+                {tab === item.key && (
+                  <View
+                    style={[
+                      styles.tabUnderline,
+                      item.key === "originals" && styles.tabUnderlineGold,
+                    ]}
+                  />
+                )}
               </TouchableOpacity>
             ))}
           </View>
@@ -420,6 +456,69 @@ const AboutSheet = ({ visible, onClose, onVoidChange, initialTab }) => {
                   </Text>
                 </View>
               )
+            ) : tab === "originals" ? (
+              <View style={styles.fill}>
+                <View style={styles.voidHeadingRow}>
+                  <View style={styles.voidHeadingCopy}>
+                    <Text style={styles.originalsTitle}>Savor Originals</Text>
+                    <Text style={styles.originalsIntro}>
+                      Recipes from our own kitchen, found on the wheel. Yours to
+                      keep.
+                    </Text>
+                  </View>
+                  <View
+                    style={styles.originalsBadge}
+                    accessibilityLabel={
+                      originalsCount
+                        ? `${found.length} of ${originalsCount} found`
+                        : `${found.length} found`
+                    }
+                  >
+                    <Text style={styles.originalsBadgeText}>
+                      {originalsCount ? `${found.length} / ${originalsCount}` : found.length}
+                    </Text>
+                  </View>
+                </View>
+                <ScrollView
+                  style={styles.fill}
+                  showsVerticalScrollIndicator={false}
+                  bounces={false}
+                  onScroll={(event) => {
+                    activeScrollYRef.current = event.nativeEvent.contentOffset.y;
+                  }}
+                  scrollEventThrottle={16}
+                >
+                  {found.map((entry) => (
+                    <TouchableOpacity
+                      key={entry.slug}
+                      style={styles.readingRow}
+                      onPress={() => openOriginal(entry.recipe)}
+                      disabled={!entry.recipe}
+                      activeOpacity={0.7}
+                    >
+                      <View style={[styles.thumbWrap, styles.originalThumbWrap]}>
+                        {entry.recipe?.image ? (
+                          <Image source={{ uri: entry.recipe.image }} style={styles.thumb} />
+                        ) : (
+                          <View style={[styles.thumb, styles.thumbFallback]}>
+                            <Text style={styles.fallbackEmoji}>★</Text>
+                          </View>
+                        )}
+                      </View>
+                      <View style={styles.readingText}>
+                        <Text style={styles.readingName} numberOfLines={1}>
+                          {he.decode(entry.recipe?.name || "A Savor Original")}
+                        </Text>
+                        <Text style={styles.readingDay}>{foundWhen(entry.foundAt)}</Text>
+                      </View>
+                      <Icon source="chevron-right" size={20} color={colors.teal} />
+                    </TouchableOpacity>
+                  ))}
+                  <Text style={styles.fade}>
+                    Kept on this phone. Want them forever? Save them to Savor.
+                  </Text>
+                </ScrollView>
+              </View>
             ) : (
               <View style={styles.fill}>
                 <View style={styles.voidHeadingRow}>
@@ -719,6 +818,41 @@ const styles = StyleSheet.create({
     borderRadius: 2,
     backgroundColor: colors.orange,
   },
+
+  tabUnderlineGold: { backgroundColor: ORIGINAL_GOLD.amber },
+
+  // ── Originals ───────────────────────────────────────────────────────────
+  originalsTitle: {
+    fontFamily: "RalewayBold",
+    fontSize: 22,
+    color: colors.teal,
+    marginBottom: 6,
+  },
+  originalsIntro: {
+    fontFamily: "Raleway",
+    fontSize: 13,
+    lineHeight: 19,
+    color: colors.teal,
+    opacity: 0.55,
+  },
+  // A quiet tag, not a trophy: gold outline, no glow.
+  originalsBadge: {
+    minWidth: 52,
+    height: 40,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 10,
+    borderRadius: 13,
+    borderWidth: 1.5,
+    borderColor: goldAlpha(0.7),
+    backgroundColor: goldAlpha(0.08),
+  },
+  originalsBadgeText: {
+    fontFamily: "RalewayBold",
+    fontSize: 15,
+    color: ORIGINAL_GOLD.deep,
+  },
+  originalThumbWrap: { borderWidth: 1.5, borderColor: goldAlpha(0.6) },
 
   body: { flex: 1, minHeight: 0 },
   fill: { flex: 1, minHeight: 0 },

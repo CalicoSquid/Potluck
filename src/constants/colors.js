@@ -36,6 +36,18 @@ export const TEAL_SHADOW   = colors.teal;
 export const PRIMARY_GRADIENT = [colors.gradientStart, colors.gradientEnd];
 export const PRIMARY_SHADOW   = colors.gradientStart;
 
+// Savor Originals. The same golds as the web jackpot (website potluck.css), so
+// a find looks the same wherever it lands: the reel's rim, the badge, the
+// header dots while an Original is on screen, and the Originals tab.
+export const ORIGINAL_GOLD = {
+  deep:  "#c77700", // banner text, dot 1
+  amber: "#FFB300", // the rim, dot 2 (= colors.gold)
+  pale:  "#ffd54f", // dot 3, shimmer
+  ink:   "#3a2200", // text on a gold badge
+};
+export const ORIGINAL_GRADIENT = ["#ffcf40", "#ff9800"];
+export const goldAlpha = (a) => `rgba(255,179,0,${a})`;
+
 // The void. Shared by the 86 moment on the reel and The Void tab, so banishing
 // and reviewing a banishment speak the same visual language.
 export const VOID_GRADIENT = [colors.tealLight, colors.black];

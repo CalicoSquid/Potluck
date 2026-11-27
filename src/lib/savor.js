@@ -40,10 +40,18 @@ export const getInstalledSavorScheme = async () => {
 // once a day, and the dishes they most want to keep are the ones they *didn't*
 // commit to — the history panel says "Liked one? Save it to Savor before it's
 // gone", so the action has to exist wherever a recipe does.
-export const saveToSavor = (recipeId) => {
-  if (!recipeId) return;
+//
+// Takes the recipe (or, as before 1.2, its id). A Savor Original is handed
+// over as its blog page, never as /r/<id>: the Potluck record is an internal
+// copy, and opening its /r/ link would make it eligible for the sitemap as a
+// duplicate of the blog post.
+export const saveToSavor = (recipeOrId) => {
+  const recipe = recipeOrId && typeof recipeOrId === "object" ? recipeOrId : null;
+  const recipeId = recipe ? recipe.id : recipeOrId;
+  const originalUrl = recipe?.potluckOriginal?.url;
+  if (!recipeId && !originalUrl) return;
   track("savor_click");
-  const url = `https://getsavor.recipes/r/${recipeId}`;
+  const url = originalUrl || `https://getsavor.recipes/r/${recipeId}`;
   Linking.openURL(`savor://create?url=${encodeURIComponent(url)}`).catch(() => {
     Linking.openURL(STORE_URL).catch(() => {});
   });

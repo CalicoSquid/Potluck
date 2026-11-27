@@ -74,3 +74,34 @@ for (const [input, expected] of [
 assert.deepEqual(tx.run('dietBadgeIds({vegan:true,vegetarian:true,glutenFree:null,dairyFree:true})'), ['vegan', 'dairyFree']);
 assert.deepEqual(tx.run('dietBadgeIds(null)'), []);
 console.log('text checks passed');
+
+// ── 1.2.0 Savor Originals ─────────────────────────────────────────────────────
+const lk = read('luck', { pick: (a) => a[0] }); vm.runInContext(lk.source, lk.context);
+// First 5 lifetime spins: beginner. Then normal. 10 luckless spins after a hit.
+assert.equal(lk.run('luckFor({lifetime:0,since:null})'), 'beginner');
+assert.equal(lk.run('luckFor({lifetime:4,since:null})'), 'beginner');
+assert.equal(lk.run('luckFor({lifetime:5,since:null})'), 'normal');
+assert.equal(lk.run('luckFor({lifetime:30,since:0})'), null);
+assert.equal(lk.run('luckFor({lifetime:30,since:9})'), null);
+assert.equal(lk.run('luckFor({lifetime:30,since:10})'), 'normal');
+assert.equal(lk.run('luckFor({lifetime:2,since:10})'), 'beginner');
+assert.deepEqual(lk.run('afterSpin({lifetime:3,since:null},false)'), { lifetime: 4, since: null });
+assert.deepEqual(lk.run('afterSpin({lifetime:3,since:null},true)'), { lifetime: 4, since: 0 });
+assert.deepEqual(lk.run('afterSpin({lifetime:9,since:4},false)'), { lifetime: 10, since: 5 });
+// Repeat finds never read as duplicates; off-terms finds own it.
+assert.ok(lk.run('["Back again. Good taste.","This one again. The universe has a favourite.","You\'ve met. Now cook it."].includes(jackpotLine({lifetime:50,isNew:false,fitsTerms:true}))'));
+assert.equal(lk.run('jackpotLine({lifetime:50,isNew:true,fitsTerms:false})'), lk.run('OFF_TERMS_LINE'));
+assert.ok(lk.run('jackpotLine({lifetime:3,isNew:true,fitsTerms:true})').startsWith("Beginner's luck"));
+assert.equal(lk.run('foundLine(4,18)'), 'Added to your Originals · 4 / 18');
+assert.equal(lk.run('foundLine(19,18)'), 'Added to your Originals · 19 / 19');
+assert.equal(lk.run('foundLine(1,0)'), 'Added to your Originals');
+
+const os = read('originalsStore'); vm.runInContext(os.source, os.context);
+assert.deepEqual(
+  os.run('normalizeFound([{slug:"b",foundAt:2},{slug:"a",foundAt:1},{slug:"b",foundAt:9},null,{foundAt:3},{recipe:{potluckOriginal:{slug:"c"}},foundAt:5}]).map(e=>e.slug)'),
+  ['a', 'b', 'c'],
+);
+assert.equal(os.run('normalizeFound("junk").length'), 0);
+assert.equal(os.run('originalsTotal([{},{}], 3)'), 3);
+assert.equal(os.run('originalsTotal(null, 0)'), 0);
+console.log('originals checks passed');

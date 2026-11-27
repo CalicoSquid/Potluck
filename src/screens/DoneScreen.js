@@ -36,6 +36,9 @@ import { track } from "../lib/events";
 import { bottomInset } from "../lib/navInset";
 
 const RECIPE_URL_BASE = "https://getsavor.recipes/r/";
+// A Savor Original is shared as its blog page (the canonical one), never as
+// the Potluck record's /r/ link. See saveToSavor.
+const shareUrlFor = (recipe) => recipe?.potluckOriginal?.url || `${RECIPE_URL_BASE}${recipe.id}`;
 
 // The brag. Witty, fate-owning share copy for the moment after you commit — the
 // joke is always that dinner was outsourced to the universe and you're just
@@ -137,7 +140,7 @@ export default function DoneScreen({ navigation, route }) {
   // the photo failed to load, capture threw, or the OS share sheet is missing.
   const fallbackTextShare = () => {
     if (!recipe?.name) return;
-    const url = `${RECIPE_URL_BASE}${recipe.id}`;
+    const url = shareUrlFor(recipe);
     Share.share({ message: shareLine(recipe.name, url) }).catch(() => {});
   };
 
@@ -160,7 +163,7 @@ export default function DoneScreen({ navigation, route }) {
       return;
     }
 
-    const url = `${RECIPE_URL_BASE}${recipe.id}`;
+    const url = shareUrlFor(recipe);
     try {
       await RNShare.open({
         url: uri,
@@ -227,7 +230,7 @@ export default function DoneScreen({ navigation, route }) {
     runCardShare();
   };
 
-  const handleSave = () => saveToSavor(recipe?.id);
+  const handleSave = () => saveToSavor(recipe);
 
   return (
     <View ref={filingContainerRef} collapsable={false} style={styles.root}>
@@ -245,6 +248,8 @@ export default function DoneScreen({ navigation, route }) {
         attention={filed && filingArrived}
         filingTargetRef={filingTargetRef}
         menuTab="week"
+        // Tonight's dish is a Savor Original: gold dots while it's on screen.
+        original={!!recipe?.potluckOriginal?.slug}
       />
 
       <ScrollView
@@ -308,6 +313,25 @@ export default function DoneScreen({ navigation, route }) {
               shadowColor={TEAL_SHADOW}
               onPress={() => navigation.navigate("Recipe", { recipe })}
             />
+            {/* Changed your mind? Back to the wheel and straight into a spin.
+                Tonight's pick stays locked until another one is locked in
+                (same as the web Done panel). */}
+            <TouchableOpacity
+              style={styles.respinBtn}
+              onPress={() => navigation.popTo("Spin", { respin: Date.now() })}
+              activeOpacity={0.7}
+              hitSlop={{ top: 6, bottom: 6, left: 12, right: 12 }}
+              accessibilityRole="button"
+              accessibilityLabel="Spin again. Tonight's pick stays until you lock in another."
+            >
+              <View style={styles.respinRow}>
+                <Icon source="refresh" size={17} color={colors.teal} />
+                <Text style={styles.respinLabel}>Spin again</Text>
+              </View>
+              <Text style={styles.respinSub}>
+                Tonight&apos;s pick stays until you lock in another.
+              </Text>
+            </TouchableOpacity>
           </View>
         ) : null}
 
@@ -487,6 +511,21 @@ const styles = StyleSheet.create({
 
   // Opens the action group, set off from the narrative above it.
   cookBlock: { width: "100%", marginTop: 28 },
+  respinBtn: { alignItems: "center", marginTop: 14, paddingVertical: 6 },
+  respinRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  respinLabel: {
+    fontFamily: "RalewayBold",
+    fontSize: 15,
+    color: colors.teal,
+  },
+  respinSub: {
+    fontFamily: "Raleway",
+    fontSize: 12,
+    color: colors.teal,
+    opacity: 0.55,
+    marginTop: 3,
+    textAlign: "center",
+  },
   // A different kind of thing entirely — not about tonight, about keeping it.
   // The rule plus the wider gap make that break deliberate instead of looking
   // like another equal interval.

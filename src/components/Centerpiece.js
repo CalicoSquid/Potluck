@@ -1,9 +1,9 @@
 import React, { useState, useRef, useEffect } from "react";
-import { View, StyleSheet, Animated, Easing, Text, Image } from "react-native";
+import { View, StyleSheet, Animated, Easing, Text, Image, AccessibilityInfo } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import * as haptics from "../lib/haptics";
 
-import { colors, tealAlpha } from "../constants/colors";
+import { colors, tealAlpha, ORIGINAL_GOLD, ORIGINAL_GRADIENT, goldAlpha } from "../constants/colors";
 
 const SPIN_DURATION = 1800;
 
@@ -32,7 +32,23 @@ const REEL_SYMBOLS = [
 //   idle     → wheel, floating (no housing, no shadow)
 //   spinning → housing lifts in; emoji cycle behind the glass; reel-click haptics
 //   revealed → photo lands behind the same glass; gold markers flash; badge appears
-export default function Centerpiece({ phase, recipe, size, badge, banished }) {
+//   sealing  → (Savor Original only) the reel stops on a pale-gold glass and
+//              holds, silent, for the "…hold on. That one's ours." beat
+//
+// `original` marks the dish on the card as a Savor Original: gold rim, a few
+// slow glow pulses, one shimmer sweep across the photo (never looping) and the
+// ★ badge. With Reduce Motion on it's a still gold rim. `firstFind` picks the
+// haptic (a first find gets the settling ticks).
+export default function Centerpiece({ phase, recipe, size, badge, banished, original = false, firstFind = false }) {
+  const goldOn = useRef(new Animated.Value(0)).current;
+  const goldPulse = useRef(new Animated.Value(0)).current;
+  const shimmer = useRef(new Animated.Value(0)).current;
+  const reduceMotion = useRef(false);
+  useEffect(() => {
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((v) => { reduceMotion.current = !!v; })
+      .catch(() => {});
+  }, []);
   const spinnerRot = useRef(new Animated.Value(0)).current;
   const wheelOpacity = useRef(new Animated.Value(1)).current;
   const reelOpacity = useRef(new Animated.Value(0)).current;
@@ -122,10 +138,20 @@ export default function Centerpiece({ phase, recipe, size, badge, banished }) {
           useNativeDriver: true,
         }),
       ]).start();
+      goldOn.setValue(0);
       startCycle();
+    } else if (phase === "sealing") {
+      // The reel stops dead, the glass warms to gold and nothing buzzes: the
+      // silence is the tell. Markers come up full.
+      stopCycle();
+      setSymbol("✨");
+      Animated.parallel([
+        Animated.timing(goldOn, { toValue: 1, duration: 260, useNativeDriver: true }),
+        Animated.timing(markerOpacity, { toValue: 1, duration: 200, useNativeDriver: true }),
+      ]).start();
     } else if (phase === "revealed") {
       stopCycle();
-      const doPop = prev === "spinning";
+      const doPop = prev === "spinning" || prev === "sealing";
       cardOpacity.setValue(0);
       if (doPop) lockScale.setValue(0.86);
       Animated.parallel([
@@ -187,12 +213,15 @@ export default function Centerpiece({ phase, recipe, size, badge, banished }) {
             useNativeDriver: true,
           }),
         ]).start();
-        haptics.land();
+        if (original) haptics.jackpot({ firstFind });
+        else haptics.land();
       } else {
         markerOpacity.setValue(0.9);
       }
+      celebrate(doPop);
     } else {
       stopCycle();
+      goldOn.setValue(0);
       Animated.parallel([
         Animated.timing(wheelOpacity, {
           toValue: 1,
@@ -222,6 +251,35 @@ export default function Centerpiece({ phase, recipe, size, badge, banished }) {
       ]).start();
     }
   }, [phase]);
+
+  // Gold for an Original on the card. On a fresh landing: a few slow glow
+  // pulses (the web's 3 × 2.4 s) and one shimmer sweep; reopening onto a
+  // locked-in Original just shows the still rim. Re-evaluated when `original`
+  // changes too (e.g. today's Original restored on open).
+  function celebrate(fresh) {
+    goldPulse.stopAnimation();
+    shimmer.stopAnimation();
+    goldPulse.setValue(0);
+    shimmer.setValue(0);
+    if (!original) {
+      goldOn.setValue(0);
+      return;
+    }
+    Animated.timing(goldOn, { toValue: 1, duration: 220, useNativeDriver: true }).start();
+    if (!fresh || reduceMotion.current) return;
+    Animated.sequence([
+      Animated.delay(220),
+      Animated.timing(shimmer, { toValue: 1, duration: 1100, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+    ]).start();
+    const breath = Animated.sequence([
+      Animated.timing(goldPulse, { toValue: 1, duration: 1200, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+      Animated.timing(goldPulse, { toValue: 0, duration: 1200, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+    ]);
+    Animated.sequence([breath, breath, breath]).start();
+  }
+  useEffect(() => {
+    if (phase === "revealed") celebrate(false);
+  }, [original]);
 
   useEffect(() => {
     rotRef.current = 2.4 * 360;
@@ -301,6 +359,24 @@ export default function Centerpiece({ phase, recipe, size, badge, banished }) {
         style={[StyleSheet.absoluteFill, cp.lift, { opacity: bezelOpacity }]}
       />
 
+      {/* The glow around a Savor Original, outside the clipped frame. It
+          breathes a few times on landing (goldPulse), then rests. */}
+      {original || phase === "sealing" ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            cp.goldHalo,
+            {
+              opacity: Animated.multiply(
+                goldOn,
+                goldPulse.interpolate({ inputRange: [0, 1], outputRange: [0.5, 1] }),
+              ),
+              transform: [{ scale: goldPulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.025] }) }],
+            },
+          ]}
+        />
+      ) : null}
+
       <View style={[StyleSheet.absoluteFill, cp.frame]}>
         {/* Wheel face */}
         <Animated.View
@@ -342,6 +418,16 @@ export default function Centerpiece({ phase, recipe, size, badge, banished }) {
           <Text style={cp.symbol}>{symbol}</Text>
         </Animated.View>
 
+        {/* Sealing: the glass warms to pale gold behind the stopped reel. */}
+        {phase === "sealing" ? (
+          <Animated.View
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFill, cp.center, { backgroundColor: goldAlpha(0.16), opacity: goldOn }]}
+          >
+            <Text style={cp.symbol}>✨</Text>
+          </Animated.View>
+        ) : null}
+
         {/* Card face */}
         <Animated.View
           style={[StyleSheet.absoluteFill, { opacity: cardOpacity }]}
@@ -377,6 +463,31 @@ export default function Centerpiece({ phase, recipe, size, badge, banished }) {
           >
            
           </Animated.View>
+          {/* One sweep of light across the photo, then gone. Under the
+              footer, so the title stays crisp. */}
+          {original && phase === "revealed" ? (
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                cp.shimmer,
+                {
+                  width: size * 0.5,
+                  opacity: shimmer.interpolate({ inputRange: [0, 0.15, 0.85, 1], outputRange: [0, 1, 1, 0] }),
+                  transform: [
+                    { translateX: shimmer.interpolate({ inputRange: [0, 1], outputRange: [-size * 0.8, size * 1.1] }) },
+                    { rotate: "18deg" },
+                  ],
+                },
+              ]}
+            >
+              <LinearGradient
+                colors={["rgba(255,243,196,0)", "rgba(255,243,196,0.55)", "rgba(255,243,196,0)"]}
+                start={{ x: 0, y: 0.5 }}
+                end={{ x: 1, y: 0.5 }}
+                style={StyleSheet.absoluteFill}
+              />
+            </Animated.View>
+          ) : null}
           <View style={cp.cardFooter}>
             {/* The card is unpressable during a banish (SpinScreen disables the
                 Pressable), so the hint would be inviting a tap that does
@@ -419,6 +530,14 @@ export default function Centerpiece({ phase, recipe, size, badge, banished }) {
           />
         </Animated.View>
 
+        {/* A Savor Original: the teal rim turns gold (also during sealing). */}
+        {original || phase === "sealing" ? (
+          <Animated.View
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFill, cp.goldRim, { opacity: goldOn }]}
+          />
+        ) : null}
+
         {/* Gold win-row markers */}
         <Animated.View
           style={[cp.markerLeft, { opacity: markerLive }]}
@@ -447,10 +566,18 @@ export default function Centerpiece({ phase, recipe, size, badge, banished }) {
         {/* Reading badge — lives on the card itself, only when revealed */}
         {phase === "revealed" && badge ? (
           <Animated.View
-            style={[cp.badge, { opacity: cardOpacity }]}
+            style={[cp.badge, original && cp.badgeGold, { opacity: cardOpacity }]}
             pointerEvents="none"
           >
-            <Text style={cp.badgeText}>{badge}</Text>
+            {original ? (
+              <LinearGradient
+                colors={ORIGINAL_GRADIENT}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={[StyleSheet.absoluteFill, { borderRadius: 8 }]}
+              />
+            ) : null}
+            <Text style={[cp.badgeText, original && cp.badgeTextGold]}>{badge}</Text>
           </Animated.View>
         ) : null}
       </View>
@@ -596,5 +723,30 @@ const cp = StyleSheet.create({
     fontSize: 10,
     letterSpacing: 1,
     color: "#fff",
+  },
+  badgeGold: { backgroundColor: "transparent", overflow: "hidden" },
+  badgeTextGold: { color: ORIGINAL_GOLD.ink },
+
+  // ── Savor Original ──────────────────────────────────────────────────────
+  goldRim: {
+    borderRadius: 26,
+    borderWidth: 3,
+    borderColor: ORIGINAL_GOLD.amber,
+  },
+  goldHalo: {
+    position: "absolute",
+    top: -7,
+    left: -7,
+    right: -7,
+    bottom: -7,
+    borderRadius: 32,
+    borderWidth: 5,
+    borderColor: goldAlpha(0.45),
+  },
+  shimmer: {
+    position: "absolute",
+    top: "-20%",
+    bottom: "-20%",
+    left: 0,
   },
 });
